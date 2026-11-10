@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Entraînement Audit Expertise</title>
+  <meta name="description" content="Exercices d'entraînement construits à partir des cours : QCM, cas pratiques, écritures comptables et questions de cours.">
+  <meta name="theme-color" content="#1f2a37">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Entraînement">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" type="button" data-action="home" aria-label="Retour à l'accueil">
+      <span class="brand-mark" aria-hidden="true">AE</span>
+      <span class="brand-text">
+        <strong>Entraînement</strong>
+        <small>Audit Expertise · KEDGE</small>
+      </span>
+    </button>
+  </header>
+
+  <main id="app" class="container" tabindex="-1"></main>
+
+  <footer class="foot">
+    Aucune donnée n'est enregistrée : exporte tes résultats pour en garder une trace.
+  </footer>
+
+  <!-- Banque d'exercices : un fichier par matière -->
+  <script src="data/matieres.js"></script>
+  <script src="data/audit.js"></script>
+  <script src="data/compta-generale.js"></script>
+  <script src="data/compta-approfondie.js"></script>
+  <script src="data/fiscalite.js"></script>
+  <script src="data/controle-gestion.js"></script>
+  <script src="data/droit.js"></script>
+  <script src="data/demo.js"></script>
+
+  <!-- Export (librairies intégrées, fonctionnent hors ligne) -->
+  <script src="vendor/jspdf.umd.min.js" defer></script>
+  <script src="vendor/jspdf.plugin.autotable.min.js" defer></script>
+  <script src="vendor/xlsx.full.min.js" defer></script>
+
+  <script src="js/notation.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
