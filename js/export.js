@@ -30,6 +30,9 @@
       .replace(/…/g, "...")
       .replace(/[–—]/g, "-")
       .replace(/→/g, "->")
+      .replace(/⇒/g, "=>")
+      .replace(/↔/g, "<->")
+      .replace(/−/g, "-")
       .replace(/[✓]/g, "v")
       .replace(/[✗]/g, "x")
       .replace(/×/g, "x");

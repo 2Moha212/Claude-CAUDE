@@ -1,5 +1,5 @@
 /* Mise en cache de l'appli pour un usage hors ligne. Changer VERSION à chaque mise à jour. */
-const VERSION = "v1";
+const VERSION = "v2";
 const CACHE = "entrainement-" + VERSION;
 const FICHIERS = [
   "./",
@@ -16,7 +16,6 @@ const FICHIERS = [
   "data/fiscalite.js",
   "data/controle-gestion.js",
   "data/droit.js",
-  "data/demo.js",
   "vendor/jspdf.umd.min.js",
   "vendor/jspdf.plugin.autotable.min.js",
   "vendor/xlsx.full.min.js",

@@ -10,7 +10,14 @@ Responsive (téléphone et ordinateur), installable sur l'écran d'accueil, util
 - Pas de compte, pas de sauvegarde : chaque session repart de zéro.
 
 Les exercices sont construits **uniquement à partir des cours fournis**, sans notion extérieure.
-La « Série de démonstration » (`data/demo.js`) sert seulement à tester l'appli ; elle sera supprimée.
+
+## Contenu actuel
+
+| Matière | Source | QCM | Calculs | Écritures | Cours | Total |
+|---|---|---|---|---|---|---|
+| Comptabilité générale | Cours complet (exos 1–14 + cahier) | 30 | 17 | 34 | 8 | 89 |
+| Droit | Support « Les contrats » (droit des contrats) | 68 | 7 | – | 13 | 88 |
+| Audit, Compta approfondie, Fiscalité, Contrôle de gestion | en attente des cours | | | | | 0 |
 
 ## Lancer
 
