@@ -72,6 +72,21 @@
 
   /* Téléchargement, avec la feuille de partage sur mobile si disponible. */
   async function livrer(blob, nom) {
+    // Page publiée sur claude.ai : le téléchargement passe par la plateforme.
+    if (window.claude && typeof window.claude.use === "function") {
+      const downloads = await window.claude.use("downloads").catch(() => null);
+      if (downloads) {
+        try {
+          await downloads.save({ filename: nom, data: blob });
+          window.UI.notifier("Fichier enregistré.");
+        } catch (err) {
+          if (err && err.code === "declined") return;
+          if (err && err.code === "rate_limited") window.UI.notifier("Un téléchargement est déjà en cours. Réessaie dans un instant.");
+          else window.UI.notifier("Le téléchargement n'est pas disponible ici.");
+        }
+        return;
+      }
+    }
     const fichier = typeof File === "function" ? new File([blob], nom, { type: blob.type }) : null;
     const mobile = window.matchMedia("(pointer: coarse)").matches;
     if (mobile && fichier && navigator.canShare && navigator.canShare({ files: [fichier] })) {
@@ -93,7 +108,7 @@
   }
 
   function indisponible() {
-    window.alert("L'export n'est pas encore prêt. Patiente une seconde et réessaie.");
+    window.UI.notifier("L'export n'est pas encore prêt. Patiente une seconde et réessaie.");
   }
 
   /* ---------- PDF ---------- */

@@ -75,6 +75,48 @@
     return `<p class="enonce">${texte(t)}</p>${tableauDonnees(ex.tableau)}`;
   }
 
+  /* Fenêtre de confirmation intégrée (confirm() est bloqué dans certains affichages). */
+  function confirmer(message, libelleOk) {
+    return new Promise((resolve) => {
+      const fond = document.createElement("div");
+      fond.className = "modale-fond";
+      fond.innerHTML = `
+        <div class="modale" role="alertdialog" aria-modal="true" aria-labelledby="modale-texte">
+          <p id="modale-texte">${esc(message)}</p>
+          <div class="modale-actions">
+            <button type="button" class="btn" data-choix="non">Annuler</button>
+            <button type="button" class="btn primaire" data-choix="oui">${esc(libelleOk || "Confirmer")}</button>
+          </div>
+        </div>`;
+      const fermer = (ok) => {
+        fond.remove();
+        document.removeEventListener("keydown", clavier);
+        resolve(ok);
+      };
+      const clavier = (e) => { if (e.key === "Escape") fermer(false); };
+      fond.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const b = e.target.closest("[data-choix]");
+        if (b) fermer(b.dataset.choix === "oui");
+        else if (e.target === fond) fermer(false);
+      });
+      document.addEventListener("keydown", clavier);
+      document.body.appendChild(fond);
+      fond.querySelector('[data-choix="oui"]').focus();
+    });
+  }
+
+  /* Petit message temporaire en bas de l'écran. */
+  function notifier(texte) {
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.setAttribute("role", "status");
+    t.textContent = texte;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+  window.UI = { confirmer, notifier };
+
   /* ---------- Écran d'accueil ---------- */
   function ecranAccueil() {
     etat.ecran = "accueil";
@@ -343,9 +385,11 @@
     const msg = nonRepondues
       ? `Il reste ${nonRepondues} question${nonRepondues > 1 ? "s" : ""} sans réponse. Terminer quand même ?`
       : "Terminer l'examen et voir la correction ?";
-    if (!window.confirm(msg)) return;
-    etat.fin = new Date();
-    ecranResultats();
+    confirmer(msg, "Terminer").then((ok) => {
+      if (!ok) return;
+      etat.fin = new Date();
+      ecranResultats();
+    });
   }
 
   /* ---------- Résultats ---------- */
@@ -489,9 +533,9 @@
     const action = cible.dataset.action;
 
     if (action === "home") {
-      if (examenEnCours() && !window.confirm("Quitter l'examen ? Tes réponses seront perdues.")) return;
-      if (etat.ecran === "resultats" && !window.confirm("Revenir à l'accueil ? Le corrigé sera perdu si tu ne l'as pas exporté.")) return;
-      ecranAccueil();
+      if (examenEnCours()) confirmer("Quitter l'examen ? Tes réponses seront perdues.", "Quitter").then((ok) => ok && ecranAccueil());
+      else if (etat.ecran === "resultats") confirmer("Revenir à l'accueil ? Le corrigé sera perdu si tu ne l'as pas exporté.", "Revenir à l'accueil").then((ok) => ok && ecranAccueil());
+      else ecranAccueil();
     } else if (action === "matiere") {
       etat.formats = [];
       etat.chapitres = [];
@@ -522,8 +566,7 @@
       document.querySelector(".saisie").innerHTML = grilleEcriture(etat.reponses[etat.index]);
       majTotaux();
     } else if (action === "recommencer") {
-      if (!window.confirm("Lancer une nouvelle série ? Le corrigé actuel sera perdu si tu ne l'as pas exporté.")) return;
-      ecranConfig(etat.matiere);
+      confirmer("Lancer une nouvelle série ? Le corrigé actuel sera perdu si tu ne l'as pas exporté.", "Nouvelle série").then((ok) => ok && ecranConfig(etat.matiere));
     } else if (action === "export-pdf") {
       window.Export.pdf(donneesExport());
     } else if (action === "export-xlsx") {
