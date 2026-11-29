@@ -8,6 +8,7 @@ import { Empty, Loading, PageHeader } from "@/components/ui";
 import EventForm from "@/components/EventForm";
 import StartWorkout from "@/components/StartWorkout";
 import TimetableCard from "@/components/TimetableCard";
+import EventIcon from "@/components/EventIcon";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getEventsForDay, type EventWithTemplate } from "@/lib/data";
@@ -115,7 +116,7 @@ function DayView({ day, today, templates, events }: { day: string; today: string
   if (events.length === 0) return <Empty>Aucun créneau ce jour-là.</Empty>;
 
   return (
-    <ol className="relative mt-2 space-y-2 border-l border-line pl-4">
+    <ol className="relative mt-2 space-y-1.5 border-l border-line pl-4">
       {events.map((e, i) => {
         const st = eventStyle(e.type);
         const live = day === today && e.startTime <= now && now < e.endTime;
@@ -127,19 +128,43 @@ function DayView({ day, today, templates, events }: { day: string; today: string
                 <span className="h-2.5 w-2.5 rounded-full bg-danger" /> maintenant · {now}
               </div>
             )}
-            <div className={`card relative p-3 ${live ? "border-danger/60" : ""}`}>
+            {e.type === "repas" ? (
+              // Rappels repas : ligne discrète pour laisser ressortir cours, examens et sport.
+              <div className="relative flex items-center gap-2 rounded-xl px-2 py-1.5 text-xs" style={{ background: `${st.color}14` }}>
+                <span className="absolute -left-[21px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-bg" style={{ background: st.color }} />
+                <EventIcon type="repas" size={24} />
+                <span className="w-10 tabular-nums text-muted">{e.startTime}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {e.title}
+                  {e.notes ? <span className="text-muted"> · {e.notes}</span> : null}
+                </span>
+                <EventForm trigger="link" defaultDay={day} defaultDow={isoDayOfWeek(day)} templates={templates} initial={e} />
+                <button className="p-1 text-muted active:text-danger" aria-label="Supprimer" onClick={() => deleteEvent(e.id)}>
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            ) : (
+            <div
+              className="relative overflow-hidden rounded-2xl border p-3 pl-4"
+              style={{
+                background: `${st.color}${e.type === "examen" ? "2b" : "1a"}`,
+                borderColor: live ? "var(--color-danger)" : `${st.color}66`,
+              }}
+            >
+              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: st.color }} />
               <span className="absolute -left-[22px] top-4 h-3 w-3 rounded-full border-2 border-bg" style={{ background: st.color }} />
               <div className="flex items-start gap-3">
-                <div className="w-12 shrink-0 text-xs tabular-nums">
-                  <p className="font-semibold">{e.startTime}</p>
-                  <p className="text-muted">{e.endTime}</p>
-                </div>
+                <EventIcon type={e.type} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">
-                    {e.title} {live && <span className="ml-1 text-[10px] font-bold uppercase text-danger">● en cours</span>}
+                  <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide" style={{ color: st.color }}>
+                    {st.label}
+                    <span className="font-semibold tabular-nums text-text/80">
+                      {e.startTime}–{e.endTime}
+                    </span>
+                    {live && <span className="text-danger">● en cours</span>}
                   </p>
+                  <p className="font-semibold leading-snug">{e.title}</p>
                   <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                    <span className={st.text}>{st.label}</span>
                     {e.location && (
                       <span className="flex items-center gap-0.5">
                         <MapPin size={10} /> {e.location}
@@ -170,6 +195,7 @@ function DayView({ day, today, templates, events }: { day: string; today: string
                 </div>
               </div>
             </div>
+            )}
           </li>
         );
       })}
