@@ -1,7 +1,6 @@
-"use server";
+"use client";
 
-import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
+import { add, notify, remove, update } from "../idb";
 
 export async function saveEvent(fd: FormData) {
   const id = fd.get("id") ? Number(fd.get("id")) : null;
@@ -20,12 +19,12 @@ export async function saveEvent(fd: FormData) {
     notes: String(fd.get("notes") || "").trim() || null,
     templateId: fd.get("templateId") ? Number(fd.get("templateId")) : null,
   };
-  if (id) await prisma.scheduleEvent.update({ where: { id }, data });
-  else await prisma.scheduleEvent.create({ data });
-  revalidatePath("/", "layout");
+  if (id) await update("events", id, data);
+  else await add("events", data);
+  notify();
 }
 
 export async function deleteEvent(id: number) {
-  await prisma.scheduleEvent.delete({ where: { id } }).catch(() => null);
-  revalidatePath("/", "layout");
+  await remove("events", id);
+  notify();
 }

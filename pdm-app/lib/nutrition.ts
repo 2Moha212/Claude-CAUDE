@@ -1,4 +1,4 @@
-import type { Profile } from "@prisma/client";
+import type { Profile } from "./types";
 
 export const ACTIVITY_LEVELS = {
   sedentaire: { label: "Sédentaire (bureau, peu de pas)", factor: 1.2 },

@@ -1,45 +1,59 @@
-// Service worker minimal : rend l'app installable et garde une copie hors ligne des pages déjà visitées.
-const CACHE = "pdm-v1";
+// Service worker de PDM Tracker (scope : /Claude-CAUDE/pdm-app/). Changer VERSION à chaque déploiement si besoin.
+const VERSION = "v2";
+const CACHE = "pdm-" + VERSION;
+const BASE = new URL(self.registration.scope).pathname; // "/Claude-CAUDE/pdm-app/"
+const SHELL = ["", "nutrition/", "nutrition/scan/", "profil/", "frigo/", "sport/", "sport/seance/", "sport/exercice/", "planning/", "manifest.webmanifest", "icons/icon-192.png"].map((p) => BASE + p);
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest"])).catch(() => null));
+  // Pré-cache des pages : l'app fonctionne ensuite entièrement hors ligne.
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => null)))));
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
-  self.clients.claim();
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("pdm-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
 });
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
-  if (new URL(req.url).pathname.startsWith("/api/")) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return;
 
-  // Fichiers statiques : cache d'abord. Pages : réseau d'abord (données fraîches), cache si hors ligne.
-  if (req.url.includes("/_next/static/") || req.url.includes("/icons/")) {
+  // Fichiers versionnés (_next/static) : cache d'abord.
+  if (url.pathname.includes("/_next/static/") || url.pathname.includes("/icons/")) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, copy));
+            }
             return res;
           }),
       ),
     );
     return;
   }
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
+
+  // Pages et données RSC : réseau d'abord (dernière version publiée), cache si hors ligne.
+  e.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/"))),
-    );
-  }
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === "navigate" ? caches.match(BASE) : Response.error())),
+      ),
+  );
 });

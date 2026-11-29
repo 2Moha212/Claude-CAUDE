@@ -101,3 +101,13 @@ export function MacroPills({ p, c, f, kcal }: { p: number; c: number; f: number;
     </span>
   );
 }
+
+export function Loading({ lines = 3 }: { lines?: number }) {
+  return (
+    <div className="space-y-3 pt-2" aria-busy="true" aria-label="Chargement">
+      {Array.from({ length: lines }, (_, i) => (
+        <div key={i} className="card h-28 animate-pulse" />
+      ))}
+    </div>
+  );
+}

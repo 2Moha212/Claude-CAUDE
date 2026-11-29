@@ -1,26 +1,46 @@
+"use client";
+
+import { Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Camera, ChevronLeft, ChevronRight, Flame, Settings2, Trash2 } from "lucide-react";
-import { MacroPills, PageHeader, ProgressBar, Ring, Empty } from "@/components/ui";
+import { Empty, Loading, MacroPills, PageHeader, ProgressBar, Ring } from "@/components/ui";
 import ManualFoodForm from "@/components/ManualFoodForm";
 import { getDaySummary } from "@/lib/data";
 import { addDays, formatDayLong, isValidDay, toDayString } from "@/lib/dates";
 import { int } from "@/lib/format";
 import { MEAL_TYPES, type MealType } from "@/lib/nutrition";
 import { ACTIVITY_TYPES, type ActivityType } from "@/lib/sport";
-import { deleteFoodEntry } from "../actions/nutrition";
+import { deleteFoodEntry } from "@/lib/actions/nutrition";
+import { useData } from "@/lib/useData";
 
-export const dynamic = "force-dynamic";
+export default function NutritionPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Nutrition />
+    </Suspense>
+  );
+}
 
-export default async function NutritionPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const sp = await searchParams;
-  const today = toDayString();
-  const day = isValidDay(sp.date) ? sp.date : today;
-  const { targets, eaten, left, entries, activities, burned, profile } = await getDaySummary(day);
+function Nutrition() {
+  const sp = useSearchParams();
+  const param = sp.get("date");
+  const data = useData(async () => {
+    const today = toDayString();
+    const day = isValidDay(param) ? param : today;
+    return { today, day, ...(await getDaySummary(day)) };
+  }, [param]);
 
-  const groups = Object.keys(MEAL_TYPES).map((k) => ({
-    key: k as MealType,
-    items: entries.filter((e) => e.mealType === k),
-  }));
+  if (!data)
+    return (
+      <>
+        <PageHeader title="Nutrition" />
+        <Loading />
+      </>
+    );
+
+  const { today, day, targets, eaten, left, entries, activities, burned, profile } = data;
+  const groups = Object.keys(MEAL_TYPES).map((k) => ({ key: k as MealType, items: entries.filter((e) => e.mealType === k) }));
 
   return (
     <>
@@ -29,15 +49,15 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
         subtitle={day === today ? `Aujourd'hui · ${formatDayLong(day)}` : formatDayLong(day)}
         action={
           <div className="flex gap-2">
-            <Link href={`/nutrition?date=${addDays(day, -1)}`} className="btn-icon" aria-label="Jour précédent">
+            <Link href={`/nutrition/?date=${addDays(day, -1)}`} replace className="btn-icon" aria-label="Jour précédent">
               <ChevronLeft size={18} />
             </Link>
             {day !== today && (
-              <Link href={`/nutrition?date=${addDays(day, 1)}`} className="btn-icon" aria-label="Jour suivant">
+              <Link href={`/nutrition/?date=${addDays(day, 1)}`} replace className="btn-icon" aria-label="Jour suivant">
                 <ChevronRight size={18} />
               </Link>
             )}
-            <Link href="/profil" className="btn-icon" aria-label="Profil et objectifs">
+            <Link href="/profil/" className="btn-icon" aria-label="Profil et objectifs">
               <Settings2 size={18} />
             </Link>
           </div>
@@ -67,16 +87,14 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
             <Flame size={14} className="mt-0.5 shrink-0" />
             <span>
               {int(burned)} kcal brûlées ({activities.map((a) => ACTIVITY_TYPES[a.type as ActivityType]?.label ?? a.type).join(", ")}).{" "}
-              {profile.addExerciseCalories
-                ? "Déjà ajoutées à ton objectif du jour."
-                : "Ton niveau d'activité en tient déjà compte ; mange-en une partie si tu as faim."}
+              {profile.addExerciseCalories ? "Déjà ajoutées à ton objectif du jour." : "Ton niveau d'activité en tient déjà compte ; mange-en une partie si tu as faim."}
             </span>
           </p>
         )}
       </section>
 
       <div className="mt-3 grid grid-cols-1 gap-3">
-        <Link href={`/nutrition/scan${day !== today ? `?date=${day}` : ""}`} className="btn-primary py-3.5 text-base">
+        <Link href={`/nutrition/scan/${day !== today ? `?date=${day}` : ""}`} className="btn-primary py-3.5 text-base">
           <Camera size={20} /> Scanner un repas (photo)
         </Link>
         <ManualFoodForm date={day} />
@@ -107,11 +125,9 @@ export default async function NutritionPage({ searchParams }: { searchParams: Pr
                           <MacroPills kcal={e.kcal} p={e.protein} c={e.carbs} f={e.fat} />
                         </div>
                         {e.source !== "manuel" && <span className="chip text-[10px]">{e.source}</span>}
-                        <form action={deleteFoodEntry.bind(null, e.id)}>
-                          <button className="p-1.5 text-muted active:text-danger" aria-label="Supprimer">
-                            <Trash2 size={16} />
-                          </button>
-                        </form>
+                        <button className="p-1.5 text-muted active:text-danger" aria-label="Supprimer" onClick={() => deleteFoodEntry(e.id)}>
+                          <Trash2 size={16} />
+                        </button>
                       </li>
                     ))}
                   </ul>

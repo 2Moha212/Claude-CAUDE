@@ -4,7 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { FOODS, type Food } from "@/lib/foods";
 import { MEAL_TYPES, guessMealType } from "@/lib/nutrition";
-import { addFoodEntries } from "@/app/actions/nutrition";
+import { addFoodEntries } from "@/lib/actions/nutrition";
 import { MacroPills } from "./ui";
 
 function norm(s: string) {

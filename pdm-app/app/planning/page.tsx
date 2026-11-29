@@ -1,25 +1,49 @@
+"use client";
+
+import { Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, MapPin, Repeat, Trash2 } from "lucide-react";
-import { Empty, PageHeader } from "@/components/ui";
+import { Empty, Loading, PageHeader } from "@/components/ui";
 import EventForm from "@/components/EventForm";
-import { prisma } from "@/lib/db";
-import { getEventsForDay } from "@/lib/data";
+import StartWorkout from "@/components/StartWorkout";
+import { all } from "@/lib/idb";
+import { useData } from "@/lib/useData";
+import { getEventsForDay, type EventWithTemplate } from "@/lib/data";
 import { addDays, DAY_SHORT, formatDayLong, isValidDay, isoDayOfWeek, nowTime, parseDay, startOfWeek, timeToMinutes, toDayString } from "@/lib/dates";
 import { eventStyle, EVENT_TYPES } from "@/lib/events";
-import { createWorkout } from "../actions/sport";
-import { deleteEvent } from "../actions/planning";
+import { deleteEvent } from "@/lib/actions/planning";
 
-export const dynamic = "force-dynamic";
+export default function PlanningPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Planning />
+    </Suspense>
+  );
+}
 
-export default async function PlanningPage({ searchParams }: { searchParams: Promise<{ day?: string; view?: string }> }) {
-  const sp = await searchParams;
-  const today = toDayString();
-  const day = isValidDay(sp.day) ? sp.day : today;
-  const view = sp.view === "semaine" ? "semaine" : "jour";
-  const monday = startOfWeek(day);
-  const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-  const templates = await prisma.workoutTemplate.findMany({ select: { id: true, name: true } });
-  const href = (d: string, v = view) => `/planning?day=${d}&view=${v}`;
+function Planning() {
+  const sp = useSearchParams();
+  const dayParam = sp.get("day");
+  const view = sp.get("view") === "semaine" ? "semaine" : "jour";
+  const data = useData(async () => {
+    const today = toDayString();
+    const day = isValidDay(dayParam) ? dayParam : today;
+    const monday = startOfWeek(day);
+    const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+    const [templates, events] = await Promise.all([all("templates"), Promise.all(week.map((d) => getEventsForDay(d)))]);
+    return { today, day, monday, week, templates: templates.map((t) => ({ id: t.id, name: t.name })), events };
+  }, [dayParam]);
+
+  if (!data)
+    return (
+      <>
+        <PageHeader title="Planning" />
+        <Loading />
+      </>
+    );
+  const { today, day, monday, week, templates, events } = data;
+  const href = (d: string, v = view) => `/planning/?day=${d}&view=${v}`;
 
   return (
     <>
@@ -61,7 +85,11 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
         </Link>
       </div>
 
-      {view === "jour" ? <DayView day={day} today={today} templates={templates} /> : <WeekView week={week} today={today} />}
+      {view === "jour" ? (
+        <DayView day={day} today={today} templates={templates} events={events[week.indexOf(day)] ?? []} />
+      ) : (
+        <WeekView week={week} today={today} all={events} />
+      )}
 
       <div className="mt-4">
         <EventForm defaultDay={day} defaultDow={isoDayOfWeek(day)} templates={templates} />
@@ -77,8 +105,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
   );
 }
 
-async function DayView({ day, today, templates }: { day: string; today: string; templates: { id: number; name: string }[] }) {
-  const events = await getEventsForDay(day);
+function DayView({ day, today, templates, events }: { day: string; today: string; templates: { id: number; name: string }[]; events: EventWithTemplate[] }) {
   const now = nowTime();
   const nowIdx = day === today ? events.findIndex((e) => e.endTime > now) : -1;
 
@@ -120,18 +147,14 @@ async function DayView({ day, today, templates }: { day: string; today: string; 
                   {e.notes && <p className="text-xs text-muted">{e.notes}</p>}
                   <div className="mt-1.5 flex items-center gap-4">
                     {e.type === "muscu" && day === today && (
-                      <form action={createWorkout}>
-                        <input type="hidden" name="templateId" value={e.templateId ?? ""} />
-                        <input type="hidden" name="name" value={e.template?.name ?? e.title} />
-                        <button className="text-xs font-semibold text-accent">Démarrer la séance →</button>
-                      </form>
+                      <StartWorkout templateId={e.templateId} name={e.template?.name ?? e.title} className="text-xs font-semibold text-accent">
+                        Démarrer la séance →
+                      </StartWorkout>
                     )}
                     <EventForm trigger="link" defaultDay={day} defaultDow={isoDayOfWeek(day)} templates={templates} initial={e} />
-                    <form action={deleteEvent.bind(null, e.id)}>
-                      <button className="flex items-center gap-1 text-xs text-muted active:text-danger">
-                        <Trash2 size={12} /> Supprimer
-                      </button>
-                    </form>
+                    <button className="flex items-center gap-1 text-xs text-muted active:text-danger" onClick={() => deleteEvent(e.id)}>
+                      <Trash2 size={12} /> Supprimer
+                    </button>
                   </div>
                 </div>
               </div>
@@ -143,8 +166,7 @@ async function DayView({ day, today, templates }: { day: string; today: string; 
   );
 }
 
-async function WeekView({ week, today }: { week: string[]; today: string }) {
-  const all = await Promise.all(week.map((d) => getEventsForDay(d)));
+function WeekView({ week, today, all }: { week: string[]; today: string; all: EventWithTemplate[][] }) {
   const START = 7 * 60;
   const END = 22 * 60;
   const H = 15 * 44; // 44 px par heure
@@ -163,7 +185,7 @@ async function WeekView({ week, today }: { week: string[]; today: string }) {
         </div>
         <div className="grid flex-1 grid-cols-7 gap-0.5">
           {week.map((d, i) => (
-            <Link key={d} href={`/planning?day=${d}&view=jour`} className={`relative rounded-md ${d === today ? "bg-accent/5" : ""}`} style={{ height: H }}>
+            <Link key={d} href={`/planning/?day=${d}&view=jour`} className={`relative rounded-md ${d === today ? "bg-accent/5" : ""}`} style={{ height: H }}>
               {hours.map((h) => (
                 <span key={h} className="absolute inset-x-0 border-t border-line/50" style={{ top: ((h * 60 - START) / (END - START)) * H }} />
               ))}

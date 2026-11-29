@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Check, ChefHat } from "lucide-react";
-import { cookIdea } from "@/app/actions/pantry";
+import { cookIdea } from "@/lib/actions/pantry";
 import { guessMealType } from "@/lib/nutrition";
 
 export default function CookButton({ recipeId, ingredients, meal }: { recipeId: string; ingredients: { key: string; grams: number; pantryId?: number }[]; meal?: string }) {

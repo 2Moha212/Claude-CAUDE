@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { Profile } from "@prisma/client";
+import type { Profile } from "@/lib/types";
 import { Check } from "lucide-react";
 import { ACTIVITY_LEVELS, computeTargets } from "@/lib/nutrition";
-import { updateProfile } from "@/app/actions/nutrition";
+import { updateProfile } from "@/lib/actions/nutrition";
 import { int } from "@/lib/format";
 
 export default function ProfileForm({ profile }: { profile: Profile }) {

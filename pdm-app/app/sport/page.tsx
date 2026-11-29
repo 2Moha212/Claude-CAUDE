@@ -1,23 +1,34 @@
+"use client";
+
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronRight, Flame, Play, Trash2, TrendingDown, TrendingUp, Trophy, Minus } from "lucide-react";
-import { Empty, PageHeader, Tabs } from "@/components/ui";
-import { prisma } from "@/lib/db";
+import { Empty, Loading, PageHeader, Tabs } from "@/components/ui";
+import StartWorkout from "@/components/StartWorkout";
+import { all } from "@/lib/idb";
+import { useData } from "@/lib/useData";
 import { getProfile } from "@/lib/data";
 import { addDays, formatDayShort, startOfWeek, toDayString } from "@/lib/dates";
 import { int, num1 } from "@/lib/format";
 import { ACTIVITY_TYPES, INTENSITIES, overloadAdvice, bestSet, type ActivityType, type Intensity } from "@/lib/sport";
-import { addActivity, createWorkout, deleteActivity } from "../actions/sport";
+import { addActivity, deleteActivity } from "@/lib/actions/sport";
 
-export const dynamic = "force-dynamic";
+export default function SportPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Sport />
+    </Suspense>
+  );
+}
 
-export default async function SportPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const sp = await searchParams;
-  const tab = sp.tab === "cardio" ? "cardio" : "muscu";
+function Sport() {
+  const tab = useSearchParams().get("tab") === "cardio" ? "cardio" : "muscu";
   return (
     <>
       <PageHeader title="Sport" subtitle="Musculation, cardio et foot" />
       <Tabs
-        base="/sport"
+        base="/sport/"
         current={tab}
         tabs={[
           { key: "muscu", label: "Musculation" },
@@ -29,16 +40,38 @@ export default async function SportPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function Muscu() {
+async function loadMuscu() {
+  const [tpls, tplEx, allWorkouts, sets, exs] = await Promise.all([all("templates"), all("templateExercises"), all("workouts"), all("sets"), all("exercises")]);
+  const exById = new Map(exs.map((e) => [e.id, e]));
+  const wById = new Map(allWorkouts.map((w) => [w.id, w]));
+  const templates = tpls.map((t) => ({
+    ...t,
+    exercises: tplEx
+      .filter((x) => x.templateId === t.id)
+      .sort((a, b) => a.order - b.order)
+      .map((x) => ({ ...x, exercise: exById.get(x.exerciseId)! }))
+      .filter((x) => x.exercise),
+  }));
+  const workouts = [...allWorkouts]
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+    .slice(0, 12)
+    .map((w) => ({ ...w, sets: sets.filter((s) => s.workoutId === w.id) }));
+  const exercises = exs
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .map((e) => ({
+      ...e,
+      sets: sets.filter((s) => s.exerciseId === e.id && wById.has(s.workoutId)).map((s) => ({ ...s, workout: wById.get(s.workoutId)! })),
+      templates: tplEx.filter((x) => x.exerciseId === e.id),
+    }));
+  return { templates, workouts, exercises };
+}
+
+function Muscu() {
   const today = toDayString();
-  const [templates, workouts, exercises] = await Promise.all([
-    prisma.workoutTemplate.findMany({ include: { exercises: { include: { exercise: true }, orderBy: { order: "asc" } } } }),
-    prisma.workout.findMany({ orderBy: [{ date: "desc" }, { id: "desc" }], take: 12, include: { sets: true } }),
-    prisma.exercise.findMany({
-      include: { sets: { include: { workout: true } }, templates: true },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+  const [freeName, setFreeName] = useState("");
+  const data = useData(loadMuscu, []);
+  if (!data) return <Loading />;
+  const { templates, workouts, exercises } = data;
 
   const progress = exercises
     .filter((e) => e.sets.length > 0)
@@ -66,10 +99,7 @@ async function Muscu() {
       <section className="card space-y-2">
         <p className="text-sm font-semibold">Démarrer une séance</p>
         {templates.map((t) => (
-          <form key={t.id} action={createWorkout}>
-            <input type="hidden" name="templateId" value={t.id} />
-            <input type="hidden" name="date" value={today} />
-            <button className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 p-3 text-left active:scale-[0.99]">
+          <StartWorkout key={t.id} templateId={t.id} className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 p-3 text-left active:scale-[0.99]">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-ink">
                 <Play size={16} />
               </span>
@@ -77,14 +107,14 @@ async function Muscu() {
                 <span className="block truncate text-sm font-semibold">{t.name}</span>
                 <span className="block truncate text-xs text-muted">{t.exercises.map((x) => x.exercise.name).join(" · ")}</span>
               </span>
-            </button>
-          </form>
+          </StartWorkout>
         ))}
-        <form action={createWorkout} className="flex gap-2">
-          <input type="hidden" name="date" value={today} />
-          <input name="name" placeholder="Séance libre (ex : Jambes)" className="input" />
-          <button className="btn-ghost shrink-0">Créer</button>
-        </form>
+        <div className="flex gap-2">
+          <input value={freeName} onChange={(e) => setFreeName(e.target.value)} placeholder="Séance libre (ex : Jambes)" className="input" />
+          <StartWorkout name={freeName} className="btn-ghost shrink-0">
+            Créer
+          </StartWorkout>
+        </div>
       </section>
 
       <h2 className="section-title">Séances récentes</h2>
@@ -97,7 +127,7 @@ async function Muscu() {
             const prs = w.sets.filter((s) => s.isPR).length;
             return (
               <li key={w.id}>
-                <Link href={`/sport/seance/${w.id}`} className="flex items-center gap-3 px-4 py-3">
+                <Link href={`/sport/seance/?id=${w.id}`} className="flex items-center gap-3 px-4 py-3">
                   <div className="w-12 shrink-0 text-center">
                     <p className="text-xs text-muted">{w.date === today ? "auj." : formatDayShort(w.date)}</p>
                   </div>
@@ -124,7 +154,7 @@ async function Muscu() {
       <ul className="card divide-y divide-line p-0">
         {progress.map(({ e, advice, best }) => (
           <li key={e.id}>
-            <Link href={`/sport/exercice/${e.id}`} className="flex items-center gap-3 px-4 py-3">
+            <Link href={`/sport/exercice/?id=${e.id}`} className="flex items-center gap-3 px-4 py-3">
               {advice.status === "progression" ? (
                 <TrendingUp size={18} className="text-ok" />
               ) : advice.status === "regression" ? (
@@ -148,12 +178,15 @@ async function Muscu() {
   );
 }
 
-async function Cardio() {
-  const today = toDayString();
-  const [profile, activities] = await Promise.all([
-    getProfile(),
-    prisma.activity.findMany({ where: { date: { gte: addDays(today, -30) } }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
-  ]);
+function Cardio() {
+  const data = useData(async () => {
+    const today = toDayString();
+    const [profile, acts] = await Promise.all([getProfile(), all("activities")]);
+    const activities = acts.filter((a) => a.date >= addDays(today, -30)).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return { today, profile, activities };
+  }, []);
+  if (!data) return <Loading />;
+  const { today, profile, activities } = data;
   const weekStart = startOfWeek(today);
   const week = activities.filter((a) => a.date >= weekStart);
   const weekKcal = week.reduce((a, x) => a + x.kcal, 0);
@@ -235,11 +268,9 @@ async function Cardio() {
                 </p>
               </div>
               <span className="font-semibold tabular-nums text-warn">{int(a.kcal)} kcal</span>
-              <form action={deleteActivity.bind(null, a.id)}>
-                <button className="p-1 text-muted active:text-danger" aria-label="Supprimer">
-                  <Trash2 size={14} />
-                </button>
-              </form>
+              <button className="p-1 text-muted active:text-danger" aria-label="Supprimer" onClick={() => deleteActivity(a.id)}>
+                <Trash2 size={14} />
+              </button>
             </li>
           ))}
         </ul>

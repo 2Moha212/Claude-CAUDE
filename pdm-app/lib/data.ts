@@ -1,21 +1,36 @@
-import { prisma } from "./db";
+"use client";
+
+import { all, get } from "./idb";
 import { computeTargets, remaining, sumTotals } from "./nutrition";
 import { budgetStatus } from "./budget";
 import { isoDayOfWeek } from "./dates";
+import type { Profile, ScheduleEvent, WorkoutTemplate } from "./types";
 
-export async function getProfile() {
-  const p = await prisma.profile.findUnique({ where: { id: 1 } });
-  if (p) return p;
-  return prisma.profile.create({ data: { id: 1, age: 22, heightCm: 178, weightKg: 72 } });
+export const DEFAULT_PROFILE: Profile = {
+  id: 1,
+  name: "Moi",
+  sex: "H",
+  age: 22,
+  heightCm: 178,
+  weightKg: 72,
+  activity: "modere",
+  surplus: 400,
+  proteinPerKg: 2,
+  fatPerKg: 1,
+  addExerciseCalories: false,
+  budgetAmount: 60,
+  budgetPeriod: "week",
+};
+
+export async function getProfile(): Promise<Profile> {
+  return (await get("profile", 1)) ?? DEFAULT_PROFILE;
 }
 
 /** Bilan nutritionnel d'une journée : objectifs, consommé, restant, calories brûlées en sport. */
 export async function getDaySummary(day: string) {
-  const [profile, entries, activities] = await Promise.all([
-    getProfile(),
-    prisma.foodEntry.findMany({ where: { date: day }, orderBy: [{ time: "asc" }, { id: "asc" }] }),
-    prisma.activity.findMany({ where: { date: day } }),
-  ]);
+  const [profile, foods, acts] = await Promise.all([getProfile(), all("foodEntries"), all("activities")]);
+  const entries = foods.filter((e) => e.date === day).sort((a, b) => a.time.localeCompare(b.time) || a.id - b.id);
+  const activities = acts.filter((a) => a.date === day);
   const burned = activities.reduce((a, x) => a + x.kcal, 0);
   const targets = computeTargets(profile, profile.addExerciseCalories ? burned : 0);
   const eaten = sumTotals(entries);
@@ -24,16 +39,18 @@ export async function getDaySummary(day: string) {
 
 export async function getBudget(today: string) {
   const profile = await getProfile();
-  const expenses = await prisma.expense.findMany({ orderBy: [{ date: "desc" }, { id: "desc" }] });
+  const expenses = (await all("expenses")).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   return { profile, expenses, status: budgetStatus(profile.budgetAmount, profile.budgetPeriod, today, expenses) };
 }
 
+export type EventWithTemplate = ScheduleEvent & { template: WorkoutTemplate | null };
+
 /** Créneaux d'un jour donné : récurrents (jour de semaine) + ponctuels (date). */
-export async function getEventsForDay(day: string) {
-  const events = await prisma.scheduleEvent.findMany({
-    where: { OR: [{ dayOfWeek: isoDayOfWeek(day), date: null }, { date: day }] },
-    orderBy: { startTime: "asc" },
-    include: { template: true },
-  });
-  return events;
+export async function getEventsForDay(day: string): Promise<EventWithTemplate[]> {
+  const [events, templates] = await Promise.all([all("events"), all("templates")]);
+  const dow = isoDayOfWeek(day);
+  return events
+    .filter((e) => (e.date === null && e.dayOfWeek === dow) || e.date === day)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .map((e) => ({ ...e, template: templates.find((t) => t.id === e.templateId) ?? null }));
 }

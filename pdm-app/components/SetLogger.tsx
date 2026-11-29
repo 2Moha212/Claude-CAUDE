@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Check, Minus, Plus, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
-import { addSet, deleteSet, updateWorkoutNotes } from "@/app/actions/sport";
+import { addSet, deleteSet, updateWorkoutNotes } from "@/lib/actions/sport";
 import type { OverloadAdvice } from "@/lib/sport";
 import { formatDayShort } from "@/lib/dates";
 

@@ -6,10 +6,10 @@ import { CalendarDays, Dumbbell, Home, Refrigerator, Utensils } from "lucide-rea
 
 const TABS = [
   { href: "/", label: "Accueil", icon: Home },
-  { href: "/nutrition", label: "Nutrition", icon: Utensils },
-  { href: "/frigo", label: "Frigo", icon: Refrigerator },
-  { href: "/sport", label: "Sport", icon: Dumbbell },
-  { href: "/planning", label: "Planning", icon: CalendarDays },
+  { href: "/nutrition/", label: "Nutrition", icon: Utensils },
+  { href: "/frigo/", label: "Frigo", icon: Refrigerator },
+  { href: "/sport/", label: "Sport", icon: Dumbbell },
+  { href: "/planning/", label: "Planning", icon: CalendarDays },
 ];
 
 export default function BottomNav() {
@@ -18,7 +18,7 @@ export default function BottomNav() {
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/90 backdrop-blur-lg">
       <ul className="mx-auto grid max-w-xl grid-cols-5">
         {TABS.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? path === "/" : path.startsWith(href) || (href === "/nutrition" && path.startsWith("/profil"));
+          const active = href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")) || (href === "/nutrition/" && path.startsWith("/profil"));
           return (
             <li key={href}>
               <Link

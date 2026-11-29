@@ -1,0 +1,145 @@
+// Modèles stockés dans IndexedDB (une « table » = un object store, clé `id` auto-incrémentée).
+
+export interface Profile {
+  id: number; // toujours 1
+  name: string;
+  sex: string; // "H" | "F"
+  age: number;
+  heightCm: number;
+  weightKg: number;
+  activity: string; // sedentaire | leger | modere | actif | tres_actif
+  surplus: number;
+  proteinPerKg: number;
+  fatPerKg: number;
+  addExerciseCalories: boolean;
+  budgetAmount: number;
+  budgetPeriod: string; // "week" | "month"
+}
+
+export interface WeightLog {
+  id: number;
+  date: string; // YYYY-MM-DD (unique)
+  weightKg: number;
+}
+
+export interface FoodEntry {
+  id: number;
+  date: string;
+  time: string; // HH:MM
+  mealType: string; // petit_dej | dejeuner | collation | diner
+  name: string;
+  grams: number;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  source: string; // manuel | photo | recette
+}
+
+export interface PantryItem {
+  id: number;
+  name: string;
+  foodKey: string | null;
+  category: string;
+  quantity: number;
+  unit: string; // g | ml | piece
+  gramsPerUnit: number | null;
+  quantityBought: number;
+  pricePaid: number;
+  kcal100: number;
+  protein100: number;
+  carbs100: number;
+  fat100: number;
+}
+
+export interface Expense {
+  id: number;
+  date: string;
+  amount: number;
+  store: string;
+  note: string | null;
+}
+
+export interface Exercise {
+  id: number;
+  name: string; // unique
+  muscleGroup: string;
+}
+
+export interface WorkoutTemplate {
+  id: number;
+  name: string;
+}
+
+export interface TemplateExercise {
+  id: number;
+  templateId: number;
+  exerciseId: number;
+  order: number;
+  targetSets: number;
+  targetRepsMin: number;
+  targetRepsMax: number;
+}
+
+export interface Workout {
+  id: number;
+  date: string;
+  name: string;
+  notes: string | null;
+  templateId: number | null;
+}
+
+export interface WorkoutSet {
+  id: number;
+  workoutId: number;
+  exerciseId: number;
+  order: number;
+  weightKg: number;
+  reps: number;
+  rpe: number | null;
+  note: string | null;
+  isPR: boolean;
+  createdAt: number; // timestamp ms
+}
+
+export interface Activity {
+  id: number;
+  date: string;
+  type: string;
+  durationMin: number;
+  intensity: string;
+  distanceKm: number | null;
+  kcal: number;
+  notes: string | null;
+}
+
+export interface ScheduleEvent {
+  id: number;
+  title: string;
+  type: string; // cours | muscu | foot | repas | autre
+  dayOfWeek: number | null; // 1 = lundi … 7 = dimanche (récurrent)
+  date: string | null; // ponctuel
+  startTime: string;
+  endTime: string;
+  location: string | null;
+  notes: string | null;
+  templateId: number | null;
+}
+
+export interface Tables {
+  profile: Profile;
+  weightLogs: WeightLog;
+  foodEntries: FoodEntry;
+  pantry: PantryItem;
+  expenses: Expense;
+  exercises: Exercise;
+  templates: WorkoutTemplate;
+  templateExercises: TemplateExercise;
+  workouts: Workout;
+  sets: WorkoutSet;
+  activities: Activity;
+  events: ScheduleEvent;
+}
+
+export type TableName = keyof Tables;
+export type NewRow<T extends TableName> = Omit<Tables[T], "id">;

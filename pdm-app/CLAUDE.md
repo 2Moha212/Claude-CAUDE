@@ -1,78 +1,74 @@
 # PDM Tracker — guide du projet
 
-PWA mobile-first (installable iPhone / Android) de suivi **nutrition & prise de masse**, **frigo / budget courses**, **sport** et **planning en direct**. Tout tourne en local : Next.js + SQLite, aucune infra externe. Seule l'analyse photo appelle une API Vision (facultative).
+PWA mobile-first **100 % statique** (installable iPhone / Android) : nutrition & prise de masse, frigo / budget courses, sport, planning en direct. Aucun serveur, aucune base distante : **toutes les données sont dans IndexedDB, sur l'appareil**. Publiée sur GitHub Pages : https://2moha212.github.io/Claude-CAUDE/pdm-app/ (l'appli d'audit reste à la racine `/Claude-CAUDE/`).
 
 ## Commandes
 
 ```bash
-npm install            # dépendances (+ génère le client Prisma)
-npm run setup          # crée prisma/dev.db et charge les données de démo
-npm run dev            # http://localhost:3000 (développement)
-npm run build          # prisma generate + next build (vérifie aussi les types)
-npm start              # serveur de production (après build)
-npm run db:reset       # remet les données de démo (vide toutes les tables puis seed)
-npm run lint           # tsc --noEmit
-npx prisma studio      # explorer la base
+npm install
+npm run dev        # http://localhost:3000/Claude-CAUDE/pdm-app/  (basePath actif aussi en dev)
+npm run build      # export statique dans out/ (vérifie aussi les types)
+npm run preview    # assemble le site complet (audit + pdm-app) et le sert sur http://localhost:4173/Claude-CAUDE/pdm-app/
+npm run lint       # tsc --noEmit
 ```
 
-Clé Vision : `cp .env.local.example .env.local` puis `AI_API_KEY=...` (clé `sk-ant-…` → Claude, autre `sk-…` → OpenAI). Sans clé, le scanner fonctionne en **mode démo** (assiette type).
+## Déploiement
 
-## Stack
+`.github/workflows/pages.yml` (à la racine du dépôt) : à chaque push sur la branche par défaut (`claude/kedge-training-app-ne9a0z`) ou à la main (workflow_dispatch) → `npm ci && npm run build` dans `pdm-app/` → `pdm-app/scripts/assemble-site.sh _site` (fichiers de l'audit à la racine + `pdm-app/out` dans `_site/pdm-app/`) → `actions/deploy-pages`. Prérequis : Settings → Pages → Source « GitHub Actions ».
 
-Next.js 15 (App Router, Server Components + Server Actions) · TypeScript strict · Tailwind CSS v4 (tokens dans `app/globals.css`, `@utility` pour `card`, `btn-primary`, `input`…) · Lucide · Prisma 6 + SQLite (`prisma/dev.db`, URL en dur dans le schéma) · `@anthropic-ai/sdk` + zod (sortie structurée).
+Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app/` ; celui de PDM (`public/sw.js`, scope `/Claude-CAUDE/pdm-app/`) pré-cache les pages (hors ligne).
+
+## Contraintes de l'export statique
+
+- `next.config.ts` : `output: "export"`, `basePath: "/Claude-CAUDE/pdm-app"`, `trailingSlash: true`. Pas de Server Actions, de route API, de `cookies()`/`headers()`, ni de routes dynamiques `[id]`.
+- Paramètres dans la query string : `/sport/seance/?id=12`, `/nutrition/?date=YYYY-MM-DD`, `/frigo/?tab=idees`, `/planning/?day=…&view=semaine`. Toute page qui lit `useSearchParams()` est enveloppée dans `<Suspense>`.
+- Liens internes avec slash final (`/frigo/`). `next/link` et le routeur ajoutent le basePath ; pour une URL brute (icône, sw.js) utiliser `asset()` de `lib/basePath.ts`.
+- Rendu : le HTML pré-généré n'affiche que des squelettes (`<Loading/>`) ; les données (et la date du jour) ne sont lues qu'au montage côté navigateur → pas d'écart d'hydratation.
+- Scanner photo : **mode démo uniquement** (`lib/demoScan.ts`), la photo n'est envoyée nulle part.
 
 ## Architecture
 
 ```
-app/
-  layout.tsx            coque : <main> + BottomNav fixe (5 onglets) + enregistrement du service worker
-  manifest.ts           manifeste PWA ; public/sw.js = cache hors ligne ; public/icons/* = icônes
-  page.tsx              Accueil : bandeau « En direct », kcal restantes, séance du jour, budget, records
-  nutrition/            bilan du jour (anneau + barres macros), journal, ajout manuel ; ?date=YYYY-MM-DD
-  nutrition/scan/       scanner photo (capture="environment" / galerie) → ajustement des grammages → validation
-  profil/               profil PDM (TDEE, surplus 300-500, macros), pesées et rythme de prise (kg/mois)
-  frigo/                ?tab=stock | idees | budget
-  sport/                ?tab=muscu | cardio ; seance/[id] (saisie des séries) ; exercice/[id] (historique)
-  planning/             ?view=jour | semaine & day=YYYY-MM-DD ; ajout / édition / suppression de créneaux
-  api/analyze/route.ts  POST {image: dataURL} → analyse Vision ; GET → fournisseur actif
-  actions/*.ts          Server Actions (nutrition, pantry, sport, planning) + revalidatePath
-components/             UI client (LiveBanner, MealScanner, SetLogger, EventForm, ProfileForm…) et ui.tsx (Ring, ProgressBar, Tabs…)
+app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/
+  layout.tsx            coque (serveur, statique) : <main>, BottomNav, RegisterSW, métadonnées PWA
+components/             LiveBanner, MealScanner, SetLogger, EventForm, ProfileForm, ManualFoodForm, CookButton, StartWorkout, ui.tsx
 lib/
-  nutrition.ts          Mifflin-St Jeor × activité + surplus ; P = g/kg, L = g/kg, G = reste
-  foods.ts              base d'aliments (macros / 100 g, prix moyen / kg) + matchFood()
-  recipes.ts            recettes (ingrédients par portion)
-  mealgen.ts            générateur d'idées : stock × kcal/macros restants × coût par portion
-  budget.ts             période semaine/mois, rythme attendu, projection, alertes
-  sport.ts              MET → kcal, 1RM Epley, setScore (reps si poids du corps), conseils de surcharge progressive
-  progress.ts           historique d'un exercice par séance
-  vision.ts             Claude (beta.messages.parse + zod, fallbacks "default") / OpenAI (fetch) / démo
-  data.ts               requêtes partagées (bilan du jour, budget, créneaux du jour)
-  dates.ts              dates locales en chaînes "YYYY-MM-DD", jours ISO 1=lundi…7=dimanche
-prisma/schema.prisma, prisma/seed.ts
+  idb.ts                IndexedDB : all/get/add/put/update/remove/clearAll/addMany + subscribe/notify (BroadcastChannel entre onglets)
+  useData.ts            hook useData(fn, deps) : lit la base, relit à chaque notify()
+  seed.ts               ensureReady() : données de démo au premier lancement ; resetDemo()
+  backup.ts             export / import JSON de toutes les tables
+  actions/*.ts          écritures (nutrition, pantry, sport, planning) → notify()
+  data.ts               lectures partagées : profil, bilan du jour, budget, créneaux d'un jour
+  types.ts              types des tables
+  nutrition.ts foods.ts recipes.ts mealgen.ts budget.ts sport.ts progress.ts events.ts dates.ts format.ts
+public/                 manifest.webmanifest, sw.js, icons/
+scripts/assemble-site.sh
 ```
 
-Conventions : toutes les dates sont des chaînes locales `YYYY-MM-DD` (pas de `DateTime` pour les jours → pas de décalage de fuseau) ; heures en `HH:MM`. Pages dynamiques (`force-dynamic`), mutations via Server Actions puis `revalidatePath("/", "layout")`. Champs de formulaire en 16 px (pas de zoom iOS). Pas de défilement horizontal : la largeur est limitée à `max-w-xl`.
+Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écriture passe par `lib/actions/*` et se termine par `notify()`.
 
-## Schéma de données (SQLite)
+## Tables IndexedDB (base `pdm-tracker`, clé `id` auto-incrémentée)
 
-| Modèle | Rôle | Champs clés |
+| Table | Contenu | Champs clés |
 |---|---|---|
-| `Profile` (id = 1) | profil PDM + budget | sex, age, heightCm, weightKg, activity, surplus, proteinPerKg, fatPerKg, addExerciseCalories, budgetAmount, budgetPeriod (week/month) |
-| `WeightLog` | pesées | date (unique), weightKg |
-| `FoodEntry` | journal alimentaire | date, time, mealType (petit_dej/dejeuner/collation/diner), name, grams, kcal, protein, carbs, fat, source (manuel/photo/recette) |
-| `PantryItem` | frigo / placards | name, foodKey → lib/foods, quantity, unit (g/ml/piece), gramsPerUnit, quantityBought, pricePaid, macros / 100 g |
-| `Expense` | tickets de courses | date, amount, store, note |
-| `Exercise` | exercices | name (unique), muscleGroup |
-| `WorkoutTemplate` / `TemplateExercise` | séances types | ordre, targetSets, targetRepsMin/Max |
-| `Workout` / `WorkoutSet` | séances et séries | date, templateId ; weightKg, reps, rpe, note, isPR |
-| `Activity` | cardio & foot | type (foot_salle, foot_terrain, course, velo, hiit, marche_inclinee), durationMin, intensity, distanceKm, kcal |
-| `ScheduleEvent` | planning | title, type (cours/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId |
+| `profile` (id = 1) | profil PDM + budget | sex, age, heightCm, weightKg, activity, surplus, proteinPerKg, fatPerKg, addExerciseCalories, budgetAmount, budgetPeriod |
+| `weightLogs` | pesées | date (une par jour), weightKg |
+| `foodEntries` | journal | date, time, mealType, name, grams, kcal, protein, carbs, fat, source (manuel/photo/recette) |
+| `pantry` | frigo / placards | name, foodKey → lib/foods, quantity, unit (g/ml/piece), gramsPerUnit, quantityBought, pricePaid, macros / 100 g |
+| `expenses` | tickets | date, amount, store, note |
+| `exercises` | exercices | name (unique, insensible à la casse), muscleGroup |
+| `templates` / `templateExercises` | séances types | templateId, exerciseId, order, targetSets, targetRepsMin/Max |
+| `workouts` / `sets` | séances, séries | date, templateId ; workoutId, exerciseId, weightKg, reps, rpe, note, isPR, createdAt |
+| `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
+| `events` | planning | title, type, dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId |
+
+Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
 
 ## Règles métier
 
-- **Objectif kcal** = TDEE + surplus (+ kcal du cardio si `addExerciseCalories`, désactivé par défaut pour éviter le double comptage avec le niveau d'activité).
-- **Kcal sport** = (MET − 1) × poids × heures ; course avec distance : ≈ 1 kcal/kg/km.
-- **Record (PR)** : série dont le 1RM estimé (ou les reps au poids du corps) dépasse tout l'historique de l'exercice, ou charge jamais soulevée.
-- **Surcharge progressive** : double progression — reps jusqu'au haut de la fourchette, puis +2,5 kg (≥ 40 kg) ou +1 kg.
-- **Budget** : alerte si dépensé > rythme attendu × 1,15 ou > budget ; projection = moyenne/jour × jours de la période.
-- **Idées repas** : portion mise à l'échelle (×0,6 à ×1,6) vers min(kcal restantes, 950) ; score = proximité kcal + densité protéique − coût − ingrédients manquants. « J'ai mangé ça » écrit au journal et décrémente le stock.
+- **Objectif kcal** = Mifflin-St Jeor × activité + surplus (+ kcal du cardio si `addExerciseCalories`). P = g/kg, L = g/kg, G = reste.
+- **Kcal sport** = (MET − 1) × poids × heures ; course avec distance ≈ 1 kcal/kg/km.
+- **Record (PR)** : 1RM estimé (Epley) ou reps au poids du corps supérieur à tout l'historique, ou charge jamais soulevée.
+- **Surcharge progressive** : double progression (reps jusqu'au haut de fourchette, puis +2,5 kg si ≥ 40 kg, sinon +1 kg).
+- **Budget** : alerte si dépensé > rythme attendu × 1,15 ou > budget.
+- **Idées repas** : portion ×0,6 à ×1,6 vers min(kcal restantes, 950) ; « J'ai mangé ça » écrit au journal et décrémente le stock.

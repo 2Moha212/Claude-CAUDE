@@ -1,5 +1,5 @@
 /* Mise en cache de l'appli pour un usage hors ligne. Changer VERSION à chaque mise à jour. */
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = "entrainement-" + VERSION;
 const FICHIERS = [
   "./",
@@ -39,7 +39,10 @@ self.addEventListener("activate", (e) => {
 
 /* Réseau d'abord (pour recevoir les nouveaux exercices), cache si hors ligne. */
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // L'appli PDM Tracker (/pdm-app/) a son propre service worker : on ne l'intercepte pas.
+  if (url.pathname.includes("/pdm-app/")) return;
   e.respondWith(
     fetch(e.request)
       .then((rep) => {

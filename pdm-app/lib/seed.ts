@@ -1,30 +1,38 @@
-import { PrismaClient } from "@prisma/client";
-import { FOOD_BY_KEY } from "../lib/foods";
-import { addDays, isoDayOfWeek, startOfWeek, toDayString } from "../lib/dates";
-import { e1rm, estimateKcal } from "../lib/sport";
+"use client";
 
-const prisma = new PrismaClient();
+import { add, addMany, all, clearAll, notify } from "./idb";
+import { FOOD_BY_KEY } from "./foods";
+import { addDays, isoDayOfWeek, startOfWeek, toDayString } from "./dates";
+import { e1rm, estimateKcal } from "./sport";
+import type { NewRow } from "./types";
 
-async function main() {
-  // Repart d'une base vide (ordre imposé par les clés étrangères).
-  await prisma.workoutSet.deleteMany();
-  await prisma.workout.deleteMany();
-  await prisma.scheduleEvent.deleteMany();
-  await prisma.templateExercise.deleteMany();
-  await prisma.workoutTemplate.deleteMany();
-  await prisma.exercise.deleteMany();
-  await prisma.activity.deleteMany();
-  await prisma.foodEntry.deleteMany();
-  await prisma.pantryItem.deleteMany();
-  await prisma.expense.deleteMany();
-  await prisma.weightLog.deleteMany();
-  await prisma.profile.deleteMany();
+let readyPromise: Promise<void> | null = null;
 
+/** Ouvre la base et charge les données de démo au tout premier lancement. */
+export function ensureReady(): Promise<void> {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      const profiles = await all("profile");
+      if (profiles.length === 0) await seedDemo();
+      // Demande au navigateur de ne pas effacer les données en cas de manque d'espace.
+      navigator.storage?.persist?.().catch(() => null);
+    })();
+  }
+  return readyPromise;
+}
+
+export async function resetDemo() {
+  await clearAll();
+  await seedDemo();
+  notify();
+}
+
+export async function seedDemo() {
   const today = toDayString();
 
   // ---------- Profil PDM ----------
-  await prisma.profile.create({
-    data: {
+  await addMany("profile", [
+    {
       id: 1,
       name: "Moi",
       sex: "H",
@@ -35,15 +43,16 @@ async function main() {
       surplus: 350,
       proteinPerKg: 2,
       fatPerKg: 1,
+      addExerciseCalories: false,
       budgetAmount: 65,
       budgetPeriod: "week",
     },
-  });
-  // ~+0,35 kg / mois sur 8 semaines, avec du bruit réaliste
-  for (let w = 8; w >= 0; w--) {
-    const noise = [0.2, -0.1, 0.1, -0.2, 0.15, 0, -0.05, 0.1, 0][w];
-    await prisma.weightLog.create({ data: { date: addDays(today, -w * 7), weightKg: Math.round((74.5 - w * 0.09 + noise) * 10) / 10 } });
-  }
+  ]);
+  const noise = [0, 0.1, -0.05, 0, 0.15, -0.2, 0.1, -0.1, 0.2];
+  await addMany(
+    "weightLogs",
+    Array.from({ length: 9 }, (_, i) => 8 - i).map((w) => ({ date: addDays(today, -w * 7), weightKg: Math.round((74.5 - w * 0.09 + noise[w]) * 10) / 10 })),
+  );
 
   // ---------- Frigo / placards ----------
   const pantry: [string, number, number, number][] = [
@@ -67,10 +76,11 @@ async function main() {
     ["fruits_rouges", 500, 750, 4.9],
     ["whey", 1400, 2000, 45],
   ];
-  for (const [key, quantity, quantityBought, pricePaid] of pantry) {
-    const f = FOOD_BY_KEY.get(key)!;
-    await prisma.pantryItem.create({
-      data: {
+  await addMany(
+    "pantry",
+    pantry.map(([key, quantity, quantityBought, pricePaid]) => {
+      const f = FOOD_BY_KEY.get(key)!;
+      return {
         name: f.name,
         foodKey: key,
         category: f.category,
@@ -83,9 +93,9 @@ async function main() {
         protein100: f.protein,
         carbs100: f.carbs,
         fat100: f.fat,
-      },
-    });
-  }
+      };
+    }),
+  );
 
   // ---------- Dépenses de courses ----------
   const monday = startOfWeek(today);
@@ -95,10 +105,10 @@ async function main() {
     [0, 31.7, "Lidl", "Viande + féculents"],
     [Math.min(2, Math.max(0, isoDayOfWeek(today) - 1)), 9.3, "Boulangerie / marché", "Fruits"],
   ];
-  for (const [offset, amount, store, note] of expenses) {
-    const date = addDays(monday, offset);
-    if (date <= today) await prisma.expense.create({ data: { date, amount, store, note } });
-  }
+  await addMany(
+    "expenses",
+    expenses.map(([off, amount, store, note]) => ({ date: addDays(monday, off), amount, store, note })).filter((e) => e.date <= today),
+  );
 
   // ---------- Exercices & séances types ----------
   const exercises: [string, string][] = [
@@ -119,10 +129,7 @@ async function main() {
     ["Presse à cuisses", "Jambes"],
   ];
   const ex = new Map<string, number>();
-  for (const [name, muscleGroup] of exercises) {
-    const e = await prisma.exercise.create({ data: { name, muscleGroup } });
-    ex.set(name, e.id);
-  }
+  for (const [name, muscleGroup] of exercises) ex.set(name, await add("exercises", { name, muscleGroup }));
 
   // [exercice, séries, reps min, reps max, charge de départ il y a 3 semaines]
   type Plan = [string, number, number, number, number][];
@@ -140,25 +147,28 @@ async function main() {
     ["Curl barre EZ", 3, 8, 10, 30],
     ["Curl marteau", 3, 10, 12, 14],
   ];
-
-  const push = await prisma.workoutTemplate.create({ data: { name: "Push — Pecs / Épaules / Triceps" } });
-  const pull = await prisma.workoutTemplate.create({ data: { name: "Pull — Dos / Biceps" } });
+  const push = await add("templates", { name: "Push — Pecs / Épaules / Triceps" });
+  const pull = await add("templates", { name: "Pull — Dos / Biceps" });
   for (const [tpl, plan] of [
     [push, pushPlan],
     [pull, pullPlan],
   ] as const) {
-    let order = 0;
-    for (const [name, sets, rmin, rmax] of plan) {
-      await prisma.templateExercise.create({
-        data: { templateId: tpl.id, exerciseId: ex.get(name)!, order: order++, targetSets: sets, targetRepsMin: rmin, targetRepsMax: rmax },
-      });
-    }
+    await addMany(
+      "templateExercises",
+      plan.map(([name, sets, rmin, rmax], order) => ({
+        templateId: tpl,
+        exerciseId: ex.get(name)!,
+        order,
+        targetSets: sets,
+        targetRepsMin: rmin,
+        targetRepsMax: rmax,
+      })),
+    );
   }
 
   // ---------- Emploi du temps (récurrent chaque semaine) ----------
   type Ev = { title: string; type: string; dayOfWeek: number; startTime: string; endTime: string; location?: string; templateId?: number; notes?: string };
   const events: Ev[] = [
-    // Cours
     { title: "Comptabilité générale", type: "cours", dayOfWeek: 1, startTime: "08:30", endTime: "10:30", location: "Amphi B" },
     { title: "Droit des contrats", type: "cours", dayOfWeek: 1, startTime: "10:45", endTime: "12:45", location: "Salle 204" },
     { title: "Audit", type: "cours", dayOfWeek: 1, startTime: "14:00", endTime: "16:00", location: "Salle 112" },
@@ -171,47 +181,48 @@ async function main() {
     { title: "Consolidation", type: "cours", dayOfWeek: 4, startTime: "14:00", endTime: "17:00", location: "Salle 301" },
     { title: "Fiscalité — TD", type: "cours", dayOfWeek: 5, startTime: "09:00", endTime: "11:00", location: "Salle 204" },
     { title: "Contrôle de gestion — TD", type: "cours", dayOfWeek: 5, startTime: "11:15", endTime: "12:45", location: "Salle 301" },
-    // Sport
-    { title: "Muscu — Push", type: "muscu", dayOfWeek: 1, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: push.id },
-    { title: "Muscu — Pull", type: "muscu", dayOfWeek: 2, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: pull.id },
+    { title: "Muscu — Push", type: "muscu", dayOfWeek: 1, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: push },
+    { title: "Muscu — Pull", type: "muscu", dayOfWeek: 2, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: pull },
     { title: "Foot en salle", type: "foot", dayOfWeek: 3, startTime: "20:00", endTime: "21:00", location: "Five du centre" },
-    { title: "Muscu — Push", type: "muscu", dayOfWeek: 4, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: push.id },
-    { title: "Muscu — Pull", type: "muscu", dayOfWeek: 5, startTime: "17:00", endTime: "18:15", location: "Salle de sport", templateId: pull.id },
+    { title: "Muscu — Push", type: "muscu", dayOfWeek: 4, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: push },
+    { title: "Muscu — Pull", type: "muscu", dayOfWeek: 5, startTime: "17:00", endTime: "18:15", location: "Salle de sport", templateId: pull },
     { title: "Foot terrain", type: "foot", dayOfWeek: 6, startTime: "10:00", endTime: "11:30", location: "Stade municipal" },
-    { title: "Muscu — Push léger", type: "muscu", dayOfWeek: 6, startTime: "16:00", endTime: "17:00", location: "Salle de sport", templateId: push.id },
+    { title: "Muscu — Push léger", type: "muscu", dayOfWeek: 6, startTime: "16:00", endTime: "17:00", location: "Salle de sport", templateId: push },
     { title: "Marche inclinée 20 min (8-10 %, 5 km/h)", type: "autre", dayOfWeek: 7, startTime: "10:30", endTime: "10:50", location: "Salle de sport" },
     { title: "Marche inclinée 20 min", type: "autre", dayOfWeek: 2, startTime: "19:15", endTime: "19:35", location: "Salle de sport" },
     { title: "Marche inclinée 20 min", type: "autre", dayOfWeek: 4, startTime: "19:15", endTime: "19:35", location: "Salle de sport" },
   ];
-  // Rappels repas tous les jours
   for (let d = 1; d <= 7; d++) {
     events.push({ title: "Petit-déjeuner", type: "repas", dayOfWeek: d, startTime: "07:30", endTime: "08:00" });
     events.push({ title: "Déjeuner", type: "repas", dayOfWeek: d, startTime: "12:45", endTime: "13:30" });
     events.push({ title: "Collation pré-séance", type: "repas", dayOfWeek: d, startTime: "16:30", endTime: "16:45", notes: "Skyr + banane ou shake" });
     events.push({ title: "Dîner", type: "repas", dayOfWeek: d, startTime: "20:00", endTime: "20:45" });
   }
-  for (const e of events) await prisma.scheduleEvent.create({ data: e });
+  await addMany(
+    "events",
+    events.map((e) => ({ ...e, date: null, location: e.location ?? null, notes: e.notes ?? null, templateId: e.templateId ?? null })),
+  );
 
   // ---------- Historique de séances (3 semaines, progression réaliste) ----------
   const best = new Map<number, number>();
+  let t0 = Date.now() - 22 * 86_400_000;
   for (let back = 21; back >= 1; back--) {
     const day = addDays(today, -back);
-    const dow = isoDayOfWeek(day);
-    const tplByDay: Record<number, [typeof push, Plan] | undefined> = {
-      1: [push, pushPlan],
-      2: [pull, pullPlan],
-      4: [push, pushPlan],
-      5: [pull, pullPlan],
+    const tplByDay: Record<number, [number, string, Plan] | undefined> = {
+      1: [push, "Push — Pecs / Épaules / Triceps", pushPlan],
+      2: [pull, "Pull — Dos / Biceps", pullPlan],
+      4: [push, "Push — Pecs / Épaules / Triceps", pushPlan],
+      5: [pull, "Pull — Dos / Biceps", pullPlan],
     };
-    const entry = tplByDay[dow];
+    const entry = tplByDay[isoDayOfWeek(day)];
     if (!entry) continue;
-    const [tpl, plan] = entry;
-    const progress = Math.floor((21 - back) / 7); // semaine 0, 1, 2
-    const workout = await prisma.workout.create({ data: { date: day, name: tpl.name, templateId: tpl.id } });
+    const [tplId, tplName, plan] = entry;
+    const progress = Math.floor((21 - back) / 7);
+    const workoutId = await add("workouts", { date: day, name: tplName, templateId: tplId, notes: null });
+    const rows: NewRow<"sets">[] = [];
     let order = 0;
     for (const [name, sets, rmin, rmax, start] of plan) {
       const exerciseId = ex.get(name)!;
-      // double progression : +1 rep par semaine, et +2,5 kg la 3e semaine sur les polyarticulaires
       const weight = name === "Tractions" ? 0 : start + (progress >= 2 && start >= 40 ? 2.5 : 0);
       for (let s = 0; s < sets; s++) {
         const reps = Math.max(rmin, Math.min(rmax, (progress >= 2 && start >= 40 ? rmin : rmin + progress) - (s === sets - 1 ? 1 : 0)));
@@ -219,15 +230,13 @@ async function main() {
         const score = weight > 0 ? e1rm(weight, r) : r;
         const isPR = score > (best.get(exerciseId) ?? 0) && best.has(exerciseId);
         if (score > (best.get(exerciseId) ?? 0)) best.set(exerciseId, score);
-        await prisma.workoutSet.create({
-          data: { workoutId: workout.id, exerciseId, order: order++, weightKg: weight, reps: r, rpe: s === sets - 1 ? 9 : 8, isPR },
-        });
+        rows.push({ workoutId, exerciseId, order: order++, weightKg: weight, reps: r, rpe: s === sets - 1 ? 9 : 8, note: null, isPR, createdAt: (t0 += 60_000) });
       }
     }
+    await addMany("sets", rows);
   }
 
   // ---------- Cardio & foot ----------
-  const weight = 74.5;
   const acts: [number, string, number, string, number | null][] = [
     [-11, "foot_salle", 60, "elevee", null],
     [-8, "foot_terrain", 90, "moderee", null],
@@ -235,11 +244,18 @@ async function main() {
     [-4, "foot_salle", 60, "moderee", null],
     [-2, "marche_inclinee", 20, "moderee", 1.7],
   ];
-  for (const [off, type, durationMin, intensity, distanceKm] of acts) {
-    await prisma.activity.create({
-      data: { date: addDays(today, off), type, durationMin, intensity, distanceKm, kcal: estimateKcal(type, intensity, durationMin, weight, distanceKm) },
-    });
-  }
+  await addMany(
+    "activities",
+    acts.map(([off, type, durationMin, intensity, distanceKm]) => ({
+      date: addDays(today, off),
+      type,
+      durationMin,
+      intensity,
+      distanceKm,
+      notes: null,
+      kcal: estimateKcal(type, intensity, durationMin, 74.5, distanceKm),
+    })),
+  );
 
   // ---------- Journal du jour : petit-déjeuner déjà saisi ----------
   const breakfast: [string, number][] = [
@@ -248,11 +264,12 @@ async function main() {
     ["banane", 120],
     ["whey", 30],
   ];
-  for (const [key, grams] of breakfast) {
-    const f = FOOD_BY_KEY.get(key)!;
-    const r = grams / 100;
-    await prisma.foodEntry.create({
-      data: {
+  await addMany(
+    "foodEntries",
+    breakfast.map(([key, grams]) => {
+      const f = FOOD_BY_KEY.get(key)!;
+      const r = grams / 100;
+      return {
         date: today,
         time: "07:45",
         mealType: "petit_dej",
@@ -263,16 +280,7 @@ async function main() {
         carbs: Math.round(f.carbs * r * 10) / 10,
         fat: Math.round(f.fat * r * 10) / 10,
         source: "manuel",
-      },
-    });
-  }
-
-  console.log("Base de démonstration prête ✔");
+      };
+    }),
+  );
 }
-
-main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());

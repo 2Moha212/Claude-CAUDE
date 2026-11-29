@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { MapPin, Radio, TimerReset } from "lucide-react";
 import { eventStyle, type LiteEvent } from "@/lib/events";
 import { toDayString } from "@/lib/dates";
+import { notify } from "@/lib/idb";
 
 function toSec(t: string) {
   const [h, m] = t.split(":").map(Number);
@@ -27,7 +27,6 @@ function fmtIn(s: number) {
 }
 
 export default function LiveBanner({ day, today, tomorrow }: { day: string; today: LiteEvent[]; tomorrow: LiteEvent[] }) {
-  const router = useRouter();
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -36,10 +35,11 @@ export default function LiveBanner({ day, today, tomorrow }: { day: string; toda
     return () => clearInterval(id);
   }, []);
 
-  // Passage à minuit (ou app rouverte un autre jour) : on recharge les créneaux.
+  // Passage à minuit (ou app rouverte un autre jour) : on recharge les données du nouveau jour.
+  const changed = now ? toDayString(now) !== day : false;
   useEffect(() => {
-    if (now && toDayString(now) !== day) router.refresh();
-  }, [now, day, router]);
+    if (changed) notify();
+  }, [changed]);
 
   if (!now) return <div className="card h-[132px] animate-pulse" />;
 

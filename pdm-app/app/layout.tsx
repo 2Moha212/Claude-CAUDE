@@ -2,15 +2,17 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import RegisterSW from "@/components/RegisterSW";
+import { asset } from "@/lib/basePath";
 
 export const metadata: Metadata = {
   title: "PDM Tracker",
   description: "Nutrition, prise de masse, budget courses, sport et planning.",
   applicationName: "PDM Tracker",
   appleWebApp: { capable: true, title: "PDM", statusBarStyle: "black-translucent" },
+  manifest: asset("/manifest.webmanifest"),
   icons: {
-    icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180" }],
+    icon: [{ url: asset("/icons/icon-192.png"), sizes: "192x192", type: "image/png" }],
+    apple: [{ url: asset("/icons/apple-touch-icon.png"), sizes: "180x180" }],
   },
   formatDetection: { telephone: false },
 };
