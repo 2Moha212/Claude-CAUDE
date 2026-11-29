@@ -158,6 +158,9 @@ export default function NutritionChat({ date, context }: { date: string; context
               </>
             )}
           </p>
+          <Link href="/coach/" className="block text-xs text-accent">
+            Une vraie question (« pâtes ou riz ce soir ? ») → demande au Coach
+          </Link>
           <div className="flex flex-wrap gap-1.5">
             {SUGGESTIONS.map((s) => (
               <button key={s} className="chip text-left" onClick={() => send(s)}>

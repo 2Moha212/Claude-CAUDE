@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
+import { Bot, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
 import SleepCard from "@/components/SleepCard";
 import StartWorkout from "@/components/StartWorkout";
@@ -149,6 +149,16 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
       </div>
 
       <h2 className="section-title">Actions rapides</h2>
+      <Link href="/coach/" className="card mb-3 flex items-center gap-3 border-accent/40 active:scale-[0.99]">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink">
+          <Bot size={22} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Une question ? Demande au coach</span>
+          <span className="block truncate text-xs text-muted">« Riz à midi, pâtes ou riz ce soir ? » · « Quoi manger avant ma séance ? »</span>
+        </span>
+        <ChevronRight size={18} className="text-muted" />
+      </Link>
       <div className="grid grid-cols-3 gap-3">
         <QuickAction href="/nutrition/scan/" icon={<Camera size={22} />} label="Scanner un repas" />
         <QuickAction href="/sport/?tab=cardio" icon={<Plus size={22} />} label="Cardio / foot" />

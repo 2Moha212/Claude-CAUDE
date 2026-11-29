@@ -33,7 +33,7 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 ## Architecture
 
 ```
-app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/ · todo/ (?tab=courses|rappels)
+app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/ · todo/ (?tab=courses|rappels) · coach/
   layout.tsx            coque (serveur, statique) : <main>, BottomNav, RegisterSW, métadonnées PWA
 components/             LiveBanner, MealScanner, SetLogger, EventForm, ProfileForm, ManualFoodForm, CookButton, StartWorkout, ui.tsx
 lib/
@@ -113,3 +113,7 @@ iOS ne donne accès ni à l'écran verrouillé ni aux alarmes : le suivi combine
 - estimation : `SleepWatcher` (layout) note `pdm-last-hidden` quand l'app passe en arrière-plan ; à la réouverture, si la pause ≥ 3 h couvre la nuit (départ 20 h–5 h, retour 4 h–14 h) et qu'aucune nuit n'existe pour ce jour → proposition « dernière utilisation → alarme (profil `alarmWeek` / `alarmWeekend`) ou ouverture », à valider ;
 - conseil : réveil = min(alarme, premier créneau du lendemain − 45 min), coucher = réveil − objectif (`sleepTargetH`, 8 h par défaut) ;
 - stats 7 nuits (moyenne, dette, heures moyennes) et graphique 14 nuits. Base IndexedDB v3.
+
+## Coach (`app/coach/`, `lib/coach.ts`)
+
+Conversation libre (« riz à midi, pâtes ou riz ce soir ? »). À chaque question, `buildContext()` assemble la journée (profil, objectifs, mangé / restant, repas notés, cardio et dernières séances, planning du jour et du lendemain, sommeil, poids, frigo, budget) et l'ajoute à la consigne système. `askCoach()` envoie les 12 derniers messages : Gemini (`geminiChat`, `systemInstruction` + `contents` user/model, texte libre) ou Claude (`claudeChat`). Historique en localStorage (`pdm-coach`, 30 messages). Accès : carte sur l'accueil et lien depuis le chat Nutrition.

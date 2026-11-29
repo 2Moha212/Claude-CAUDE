@@ -77,6 +77,28 @@ export async function claudeJSON<T>(apiKey: string, prompt: string, schema: impo
   }
 }
 
+/** Conversation en texte libre (coach) avec Claude. */
+export async function claudeChat(apiKey: string, system: string, history: { role: "user" | "assistant"; text: string }[]): Promise<string> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000 });
+  try {
+    const response = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium" },
+      system,
+      messages: history.map((m) => ({ role: m.role, content: m.text })),
+    });
+    if (response.stop_reason === "refusal") throw new VisionError("Claude a refusé de répondre à cette question.");
+    const text = response.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
+    if (!text) throw new VisionError("Réponse vide. Réessaie.");
+    return text;
+  } catch (e) {
+    throw toVisionError(e);
+  }
+}
+
 /** Chat nutrition avec Claude : description libre ou question (+ photo facultative) → aliments + réponse courte. */
 export async function chatMealClaude(apiKey: string, message: string, ctx: ChatContext, photoDataUrl?: string): Promise<ChatAnalysis> {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000 });
