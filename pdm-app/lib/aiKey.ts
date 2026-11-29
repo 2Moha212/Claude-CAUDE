@@ -10,6 +10,7 @@ const K = {
   gemini: "pdm-gemini-key",
   preferred: "pdm-ai-provider",
   geminiModel: "pdm-gemini-model",
+  geminiModels: "pdm-gemini-models",
 };
 
 function read(k: string) {
@@ -36,7 +37,25 @@ export const getPreferred = (): AiProvider => (read(K.preferred) === "claude" ? 
 export const setPreferred = (p: AiProvider) => write(K.preferred, p);
 
 export const getGeminiModel = () => read(K.geminiModel);
-export const setGeminiModel = (m: string) => write(K.geminiModel, m);
+export const setGeminiModel = (m: string) => {
+  write(K.geminiModel, m);
+  write(`${K.geminiModel}-at`, String(Date.now()));
+};
+/** Dernier modèle qui a répondu, s'il a servi il y a moins de 30 min (sinon on repart du meilleur). */
+export function getRecentGeminiModel(): string | null {
+  const at = Number(read(`${K.geminiModel}-at`) ?? 0);
+  return Date.now() - at < 30 * 60_000 ? getGeminiModel() : null;
+}
+/** Modèles Gemini utilisables, du meilleur au plus léger (relais si l'un est saturé). */
+export function getGeminiModels(): string[] {
+  try {
+    const v = JSON.parse(read(K.geminiModels) ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export const setGeminiModels = (list: string[]) => write(K.geminiModels, JSON.stringify(list));
 
 /** Fournisseur utilisé par le scanner : le préféré s'il a une clé, sinon l'autre, sinon null (mode démo). */
 export function activeProvider(): { provider: AiProvider; key: string } | null {
