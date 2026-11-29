@@ -1,0 +1,249 @@
+import Link from "next/link";
+import { ChevronRight, Flame, Play, Trash2, TrendingDown, TrendingUp, Trophy, Minus } from "lucide-react";
+import { Empty, PageHeader, Tabs } from "@/components/ui";
+import { prisma } from "@/lib/db";
+import { getProfile } from "@/lib/data";
+import { addDays, formatDayShort, startOfWeek, toDayString } from "@/lib/dates";
+import { int, num1 } from "@/lib/format";
+import { ACTIVITY_TYPES, INTENSITIES, overloadAdvice, bestSet, type ActivityType, type Intensity } from "@/lib/sport";
+import { addActivity, createWorkout, deleteActivity } from "../actions/sport";
+
+export const dynamic = "force-dynamic";
+
+export default async function SportPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const sp = await searchParams;
+  const tab = sp.tab === "cardio" ? "cardio" : "muscu";
+  return (
+    <>
+      <PageHeader title="Sport" subtitle="Musculation, cardio et foot" />
+      <Tabs
+        base="/sport"
+        current={tab}
+        tabs={[
+          { key: "muscu", label: "Musculation" },
+          { key: "cardio", label: "Cardio & Foot" },
+        ]}
+      />
+      {tab === "muscu" ? <Muscu /> : <Cardio />}
+    </>
+  );
+}
+
+async function Muscu() {
+  const today = toDayString();
+  const [templates, workouts, exercises] = await Promise.all([
+    prisma.workoutTemplate.findMany({ include: { exercises: { include: { exercise: true }, orderBy: { order: "asc" } } } }),
+    prisma.workout.findMany({ orderBy: [{ date: "desc" }, { id: "desc" }], take: 12, include: { sets: true } }),
+    prisma.exercise.findMany({
+      include: { sets: { include: { workout: true } }, templates: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  const progress = exercises
+    .filter((e) => e.sets.length > 0)
+    .map((e) => {
+      const byW = new Map<number, { date: string; sets: typeof e.sets }>();
+      for (const s of e.sets) {
+        const g = byW.get(s.workoutId) ?? { date: s.workout.date, sets: [] };
+        g.sets.push(s);
+        byW.set(s.workoutId, g);
+      }
+      const sessions = [...byW.values()].sort((a, b) => a.date.localeCompare(b.date));
+      const t = e.templates[0];
+      const advice = overloadAdvice(
+        sessions.map((s) => s.sets),
+        t?.targetRepsMin ?? 8,
+        t?.targetRepsMax ?? 12,
+      );
+      const best = bestSet(e.sets)!;
+      return { e, advice, best, last: sessions[sessions.length - 1].date };
+    })
+    .sort((a, b) => b.last.localeCompare(a.last));
+
+  return (
+    <div className="space-y-3 pt-2">
+      <section className="card space-y-2">
+        <p className="text-sm font-semibold">Démarrer une séance</p>
+        {templates.map((t) => (
+          <form key={t.id} action={createWorkout}>
+            <input type="hidden" name="templateId" value={t.id} />
+            <input type="hidden" name="date" value={today} />
+            <button className="flex w-full items-center gap-3 rounded-xl border border-line bg-surface-2 p-3 text-left active:scale-[0.99]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-ink">
+                <Play size={16} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{t.name}</span>
+                <span className="block truncate text-xs text-muted">{t.exercises.map((x) => x.exercise.name).join(" · ")}</span>
+              </span>
+            </button>
+          </form>
+        ))}
+        <form action={createWorkout} className="flex gap-2">
+          <input type="hidden" name="date" value={today} />
+          <input name="name" placeholder="Séance libre (ex : Jambes)" className="input" />
+          <button className="btn-ghost shrink-0">Créer</button>
+        </form>
+      </section>
+
+      <h2 className="section-title">Séances récentes</h2>
+      {workouts.length === 0 ? (
+        <Empty>Aucune séance enregistrée.</Empty>
+      ) : (
+        <ul className="card divide-y divide-line p-0">
+          {workouts.map((w) => {
+            const vol = w.sets.reduce((a, s) => a + s.weightKg * s.reps, 0);
+            const prs = w.sets.filter((s) => s.isPR).length;
+            return (
+              <li key={w.id}>
+                <Link href={`/sport/seance/${w.id}`} className="flex items-center gap-3 px-4 py-3">
+                  <div className="w-12 shrink-0 text-center">
+                    <p className="text-xs text-muted">{w.date === today ? "auj." : formatDayShort(w.date)}</p>
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{w.name}</p>
+                    <p className="text-xs text-muted">
+                      {w.sets.length} séries · {int(vol)} kg de volume
+                    </p>
+                  </div>
+                  {prs > 0 && (
+                    <span className="chip border-carbs/40 text-carbs">
+                      <Trophy size={12} /> {prs}
+                    </span>
+                  )}
+                  <ChevronRight size={16} className="text-muted" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <h2 className="section-title">Progression par exercice</h2>
+      <ul className="card divide-y divide-line p-0">
+        {progress.map(({ e, advice, best }) => (
+          <li key={e.id}>
+            <Link href={`/sport/exercice/${e.id}`} className="flex items-center gap-3 px-4 py-3">
+              {advice.status === "progression" ? (
+                <TrendingUp size={18} className="text-ok" />
+              ) : advice.status === "regression" ? (
+                <TrendingDown size={18} className="text-danger" />
+              ) : (
+                <Minus size={18} className="text-warn" />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium">{e.name}</p>
+                <p className="truncate text-xs text-muted">
+                  Record {num1(best.weightKg)} kg × {best.reps}
+                  {advice.suggestion && ` · prochain : ${num1(advice.suggestion.weightKg)} kg × ${advice.suggestion.reps}`}
+                </p>
+              </div>
+              <ChevronRight size={16} className="text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+async function Cardio() {
+  const today = toDayString();
+  const [profile, activities] = await Promise.all([
+    getProfile(),
+    prisma.activity.findMany({ where: { date: { gte: addDays(today, -30) } }, orderBy: [{ date: "desc" }, { id: "desc" }] }),
+  ]);
+  const weekStart = startOfWeek(today);
+  const week = activities.filter((a) => a.date >= weekStart);
+  const weekKcal = week.reduce((a, x) => a + x.kcal, 0);
+  const weekMin = week.reduce((a, x) => a + x.durationMin, 0);
+
+  return (
+    <div className="space-y-3 pt-2">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="card">
+          <p className="text-xs text-muted">Cette semaine</p>
+          <p className="text-2xl font-bold tabular-nums">{weekMin} min</p>
+          <p className="text-xs text-muted">{week.length} activités</p>
+        </div>
+        <div className="card">
+          <p className="flex items-center gap-1 text-xs text-muted">
+            <Flame size={12} /> Dépense estimée
+          </p>
+          <p className="text-2xl font-bold tabular-nums text-warn">{int(weekKcal)}</p>
+          <p className="text-xs text-muted">kcal cette semaine</p>
+        </div>
+      </div>
+
+      <form action={addActivity} className="card space-y-3">
+        <p className="text-sm font-semibold">Ajouter une activité</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {Object.entries(ACTIVITY_TYPES).map(([k, v], i) => (
+            <label key={k} className="cursor-pointer">
+              <input type="radio" name="type" value={k} defaultChecked={i === 0} className="peer sr-only" />
+              <span className="block rounded-xl border border-line bg-surface-2 px-2 py-2 text-center text-xs peer-checked:border-accent peer-checked:text-accent">
+                {v.label}
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {Object.entries(INTENSITIES).map(([k, v]) => (
+            <label key={k} className="cursor-pointer">
+              <input type="radio" name="intensity" value={k} defaultChecked={k === "moderee"} className="peer sr-only" />
+              <span className="block rounded-xl border border-line bg-surface-2 px-2 py-2 text-center text-xs peer-checked:border-accent peer-checked:text-accent">
+                {v}
+              </span>
+            </label>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <label>
+            <span className="label">Durée (min)</span>
+            <input name="durationMin" type="number" inputMode="numeric" defaultValue={60} className="input" />
+          </label>
+          <label>
+            <span className="label">Distance (km)</span>
+            <input name="distanceKm" type="number" step="0.1" inputMode="decimal" placeholder="—" className="input" />
+          </label>
+          <label>
+            <span className="label">Date</span>
+            <input name="date" type="date" defaultValue={today} className="input px-2" />
+          </label>
+        </div>
+        <input name="notes" placeholder="Notes (score, ressenti…)" className="input" />
+        <button className="btn-primary w-full">Enregistrer</button>
+        <p className="text-[11px] text-muted">
+          Calories nettes estimées via les valeurs MET × {profile.weightKg} kg × durée (hors métabolisme de repos). Elles s&apos;affichent dans ton bilan nutrition du jour.
+        </p>
+      </form>
+
+      <h2 className="section-title">30 derniers jours</h2>
+      {activities.length === 0 ? (
+        <Empty>Aucune activité.</Empty>
+      ) : (
+        <ul className="card divide-y divide-line p-0">
+          {activities.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 px-4 py-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{ACTIVITY_TYPES[a.type as ActivityType]?.label ?? a.type}</p>
+                <p className="truncate text-xs text-muted">
+                  {a.date === today ? "Aujourd'hui" : formatDayShort(a.date)} · {a.durationMin} min · {INTENSITIES[a.intensity as Intensity] ?? a.intensity}
+                  {a.distanceKm ? ` · ${num1(a.distanceKm)} km` : ""}
+                  {a.notes ? ` · ${a.notes}` : ""}
+                </p>
+              </div>
+              <span className="font-semibold tabular-nums text-warn">{int(a.kcal)} kcal</span>
+              <form action={deleteActivity.bind(null, a.id)}>
+                <button className="p-1 text-muted active:text-danger" aria-label="Supprimer">
+                  <Trash2 size={14} />
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

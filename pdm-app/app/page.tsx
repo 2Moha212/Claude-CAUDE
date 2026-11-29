@@ -1,0 +1,144 @@
+import Link from "next/link";
+import { Camera, ChevronRight, Dumbbell, Flame, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
+import LiveBanner from "@/components/LiveBanner";
+import { MacroPills, PageHeader, Ring } from "@/components/ui";
+import { getBudget, getDaySummary, getEventsForDay } from "@/lib/data";
+import { addDays, formatDayLong, toDayString } from "@/lib/dates";
+import { euro, int } from "@/lib/format";
+import { prisma } from "@/lib/db";
+import { createWorkout } from "./actions/sport";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const today = toDayString();
+  const [summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs] = await Promise.all([
+    getDaySummary(today),
+    getBudget(today),
+    getEventsForDay(today),
+    getEventsForDay(addDays(today, 1)),
+    prisma.workout.findMany({ where: { date: today }, include: { _count: { select: { sets: true } } } }),
+    prisma.workoutSet.findMany({ where: { isPR: true }, orderBy: { createdAt: "desc" }, take: 3, include: { exercise: true, workout: true } }),
+  ]);
+  const { targets, eaten, left, burned, profile } = summary;
+  const lite = (e: (typeof todayEvents)[number]) => ({ id: e.id, title: e.title, type: e.type, startTime: e.startTime, endTime: e.endTime, location: e.location });
+  const sessions = todayEvents.filter((e) => e.type === "muscu" || e.type === "foot");
+  const b = budget.status;
+
+  return (
+    <>
+      <PageHeader
+        title={profile.name && profile.name !== "Moi" ? `Salut ${profile.name} 👋` : "Salut 👋"}
+        subtitle={formatDayLong(today)}
+        action={
+          <Link href="/profil" className="btn-icon" aria-label="Profil">
+            <UserRound size={18} />
+          </Link>
+        }
+      />
+
+      <LiveBanner day={today} today={todayEvents.map(lite)} tomorrow={tomorrowEvents.map(lite)} />
+
+      {/* Résumé instantané */}
+      <Link href="/nutrition" className="card mt-3 flex items-center gap-4">
+        <Ring value={eaten.kcal} max={targets.kcal} size={112}>
+          <span className="text-xl font-bold tabular-nums">{int(Math.max(0, left.kcal))}</span>
+          <span className="text-[10px] uppercase text-muted">kcal restantes</span>
+        </Ring>
+        <div className="min-w-0 flex-1 space-y-1.5 text-sm">
+          <p className="font-semibold">Objectif PDM : {int(targets.kcal)} kcal</p>
+          <p className="text-muted">
+            Protéines restantes : <b className="text-protein">{int(Math.max(0, left.protein))} g</b>
+          </p>
+          <MacroPills kcal={eaten.kcal} p={eaten.protein} c={eaten.carbs} f={eaten.fat} />
+          {burned > 0 && (
+            <p className="flex items-center gap-1 text-xs text-warn">
+              <Flame size={12} /> {int(burned)} kcal brûlées en sport{profile.addExerciseCalories ? " (ajoutées)" : ""}
+            </p>
+          )}
+        </div>
+        <ChevronRight size={18} className="text-muted" />
+      </Link>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="card">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <Dumbbell size={14} /> Séance du jour
+          </p>
+          {sessions.length === 0 ? (
+            <p className="mt-2 text-sm">Repos / récup 🧘</p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {sessions.map((s) => {
+                const done = todayWorkouts.find((w) => s.templateId && w.templateId === s.templateId);
+                return (
+                  <li key={s.id} className="text-sm">
+                    <p className="font-semibold leading-tight">{s.title}</p>
+                    <p className="text-xs text-muted">{s.startTime}</p>
+                    {s.type === "muscu" &&
+                      (done ? (
+                        <Link href={`/sport/seance/${done.id}`} className="mt-1 inline-block text-xs text-accent">
+                          En cours · {done._count.sets} séries →
+                        </Link>
+                      ) : (
+                        <form action={createWorkout}>
+                          <input type="hidden" name="templateId" value={s.templateId ?? ""} />
+                          <input type="hidden" name="name" value={s.template?.name ?? s.title} />
+                          <button className="mt-1 text-xs font-semibold text-accent">Démarrer →</button>
+                        </form>
+                      ))}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <Link href="/frigo?tab=budget" className="card block">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            <PiggyBank size={14} /> Budget {profile.budgetPeriod === "week" ? "semaine" : "mois"}
+          </p>
+          <p className={`mt-2 text-xl font-bold tabular-nums ${b.remaining < 0 ? "text-danger" : ""}`}>{euro(b.remaining)}</p>
+          <p className="text-xs text-muted">
+            restant sur {euro(b.budget)} · {euro(b.avgPerDay)}/j
+          </p>
+          {(b.overPace || b.overBudget) && (
+            <p className="mt-1 text-xs font-medium text-warn">{b.overBudget ? "Budget dépassé" : "Au-dessus du rythme prévu"}</p>
+          )}
+        </Link>
+      </div>
+
+      <h2 className="section-title">Actions rapides</h2>
+      <div className="grid grid-cols-3 gap-3">
+        <QuickAction href="/nutrition/scan" icon={<Camera size={22} />} label="Scanner un repas" />
+        <QuickAction href="/sport?tab=cardio" icon={<Plus size={22} />} label="Cardio / foot" />
+        <QuickAction href="/frigo?tab=budget#depense" icon={<Receipt size={22} />} label="Ticket de courses" />
+      </div>
+
+      {recentPRs.length > 0 && (
+        <>
+          <h2 className="section-title">Derniers records</h2>
+          <ul className="card divide-y divide-line py-1">
+            {recentPRs.map((s) => (
+              <li key={s.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <Trophy size={16} className="text-carbs" />
+                <span className="flex-1 truncate">{s.exercise.name}</span>
+                <span className="tabular-nums">
+                  {s.weightKg} kg × {s.reps}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function QuickAction({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
+  return (
+    <Link href={href} className="card flex flex-col items-center gap-2 px-2 py-4 text-center text-xs font-medium active:scale-[0.98]">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent/15 text-accent">{icon}</span>
+      {label}
+    </Link>
+  );
+}

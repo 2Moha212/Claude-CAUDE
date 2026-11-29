@@ -1,0 +1,168 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// ---------- Profil & nutrition ----------
+
+model Profile {
+  id                  Int      @id @default(1)
+  name                String   @default("Moi")
+  sex                 String   @default("H") // "H" | "F"
+  age                 Int
+  heightCm            Float
+  weightKg            Float
+  activity            String   @default("modere") // sedentaire | leger | modere | actif | tres_actif
+  surplus             Int      @default(400) // kcal ajoutées à la maintenance (300 à 500)
+  proteinPerKg        Float    @default(2)
+  fatPerKg            Float    @default(1)
+  addExerciseCalories Boolean  @default(false) // ajoute les kcal du cardio/foot à l'objectif du jour
+  budgetAmount        Float    @default(60)
+  budgetPeriod        String   @default("week") // "week" | "month"
+  updatedAt           DateTime @updatedAt
+}
+
+model WeightLog {
+  id       Int    @id @default(autoincrement())
+  date     String @unique // YYYY-MM-DD
+  weightKg Float
+}
+
+model FoodEntry {
+  id        Int      @id @default(autoincrement())
+  date      String // YYYY-MM-DD
+  time      String // HH:MM
+  mealType  String // petit_dej | dejeuner | collation | diner
+  name      String
+  grams     Float
+  kcal      Float
+  protein   Float
+  carbs     Float
+  fat       Float
+  source    String   @default("manuel") // manuel | photo | recette
+  createdAt DateTime @default(now())
+
+  @@index([date])
+}
+
+// ---------- Frigo / placards & budget ----------
+
+model PantryItem {
+  id             Int      @id @default(autoincrement())
+  name           String
+  foodKey        String? // référence à lib/foods.ts (macros + recettes)
+  category       String   @default("autre")
+  quantity       Float // quantité restante, dans l'unité ci-dessous
+  unit           String   @default("g") // g | ml | piece
+  gramsPerUnit   Float? // pour unit = piece (ex : 1 œuf = 60 g)
+  quantityBought Float // quantité achetée (même unité)
+  pricePaid      Float // prix payé pour quantityBought (€)
+  kcal100        Float    @default(0)
+  protein100     Float    @default(0)
+  carbs100       Float    @default(0)
+  fat100         Float    @default(0)
+  updatedAt      DateTime @updatedAt
+}
+
+model Expense {
+  id        Int      @id @default(autoincrement())
+  date      String // YYYY-MM-DD
+  amount    Float
+  store     String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([date])
+}
+
+// ---------- Sport ----------
+
+model Exercise {
+  id          Int                @id @default(autoincrement())
+  name        String             @unique
+  muscleGroup String             @default("autre")
+  sets        WorkoutSet[]
+  templates   TemplateExercise[]
+}
+
+model WorkoutTemplate {
+  id        Int                @id @default(autoincrement())
+  name      String
+  exercises TemplateExercise[]
+  workouts  Workout[]
+  events    ScheduleEvent[]
+}
+
+model TemplateExercise {
+  id            Int             @id @default(autoincrement())
+  templateId    Int
+  exerciseId    Int
+  order         Int
+  targetSets    Int             @default(3)
+  targetRepsMin Int             @default(8)
+  targetRepsMax Int             @default(12)
+  template      WorkoutTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exercise      Exercise        @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+}
+
+model Workout {
+  id         Int              @id @default(autoincrement())
+  date       String // YYYY-MM-DD
+  name       String
+  notes      String?
+  templateId Int?
+  template   WorkoutTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  sets       WorkoutSet[]
+  createdAt  DateTime         @default(now())
+
+  @@index([date])
+}
+
+model WorkoutSet {
+  id         Int      @id @default(autoincrement())
+  workoutId  Int
+  exerciseId Int
+  order      Int
+  weightKg   Float
+  reps       Int
+  rpe        Float?
+  note       String?
+  isPR       Boolean  @default(false)
+  workout    Workout  @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  exercise   Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
+model Activity {
+  id          Int      @id @default(autoincrement())
+  date        String // YYYY-MM-DD
+  type        String // foot_salle | foot_terrain | course | velo | hiit | marche_inclinee
+  durationMin Int
+  intensity   String   @default("moderee") // faible | moderee | elevee
+  distanceKm  Float?
+  kcal        Float
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@index([date])
+}
+
+// ---------- Planning ----------
+
+model ScheduleEvent {
+  id         Int              @id @default(autoincrement())
+  title      String
+  type       String // cours | muscu | foot | repas | autre
+  dayOfWeek  Int? // 1 = lundi … 7 = dimanche (créneau récurrent chaque semaine)
+  date       String? // YYYY-MM-DD (créneau ponctuel)
+  startTime  String // HH:MM
+  endTime    String // HH:MM
+  location   String?
+  notes      String?
+  templateId Int?
+  template   WorkoutTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+}
