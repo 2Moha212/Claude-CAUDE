@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { Camera, ChevronLeft, ChevronRight, Flame, Settings2, Trash2 } from "lucide-react";
 import { Empty, Loading, MacroPills, PageHeader, ProgressBar, Ring } from "@/components/ui";
 import ManualFoodForm from "@/components/ManualFoodForm";
+import NutritionChat from "@/components/NutritionChat";
+import { guessMealType } from "@/lib/nutrition";
 import { getDaySummary } from "@/lib/data";
 import { addDays, formatDayLong, isValidDay, toDayString } from "@/lib/dates";
 import { int } from "@/lib/format";
@@ -98,6 +100,20 @@ function Nutrition() {
           <Camera size={20} /> Scanner un repas (photo)
         </Link>
         <ManualFoodForm date={day} />
+      </div>
+
+      <div className="mt-3">
+        <NutritionChat
+          key={day}
+          date={day}
+          context={{
+            today: day,
+            mealType: guessMealType(),
+            left,
+            targets,
+            eatenToday: entries.map((e) => `${e.name} ${Math.round(e.grams)} g`),
+          }}
+        />
       </div>
 
       <h2 className="section-title">Journal</h2>

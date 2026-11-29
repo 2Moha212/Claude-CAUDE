@@ -234,12 +234,12 @@ export const EXTRA_ROWS: Row[] = [
 
   // ---------- Boissons ----------
   ["eau", "Eau", "boissons", 0, 0, 0, 0, "ml", null, 0.3],
-  ["soda", "Soda (type cola)", "boissons", 42, 0, 10.6, 0, "ml", null, 1.5],
-  ["soda_zero", "Soda zéro", "boissons", 0.5, 0, 0, 0, "ml", null, 1.5],
-  ["ice_tea", "Thé glacé", "boissons", 30, 0, 7.3, 0, "ml", null, 1.5],
+  ["soda", "Soda (type Coca-Cola)", "boissons", 42, 0, 10.6, 0, "ml", null, 1.5],
+  ["soda_zero", "Soda zéro (Coca zéro…)", "boissons", 0.5, 0, 0, 0, "ml", null, 1.5],
+  ["ice_tea", "Thé glacé (Ice Tea)", "boissons", 30, 0, 7.3, 0, "ml", null, 1.5],
   ["jus_pomme", "Jus de pomme", "boissons", 45, 0.1, 10.5, 0.1, "ml", null, 2],
   ["smoothie", "Smoothie", "boissons", 55, 0.6, 12, 0.2, "ml", null, 5],
-  ["boisson_energisante", "Boisson énergisante", "boissons", 45, 0, 11, 0, "ml", null, 4],
+  ["boisson_energisante", "Boisson énergisante (Red Bull, Monster…)", "boissons", 45, 0, 11, 0, "ml", null, 4],
   ["cafe", "Café", "boissons", 2, 0.1, 0, 0, "ml", null, 10],
   ["cappuccino", "Cappuccino", "boissons", 40, 2, 4, 1.8, "ml", null, 15],
   ["chocolat_chaud", "Chocolat chaud", "boissons", 80, 3.3, 11, 2.5, "ml", null, 5],
