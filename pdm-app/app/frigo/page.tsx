@@ -2,9 +2,12 @@
 
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, Minus, PiggyBank, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Minus, PiggyBank, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { Empty, Loading, MacroPills, PageHeader, Tabs } from "@/components/ui";
 import CookButton from "@/components/CookButton";
+import ProductScanner from "@/components/ProductScanner";
+import AiRecipes from "@/components/AiRecipes";
+import { addManyShopping, addShopping } from "@/lib/actions/todo";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getBudget, getDaySummary } from "@/lib/data";
@@ -60,8 +63,9 @@ function Stock() {
 
   return (
     <div className="space-y-3 pt-2">
+      <ProductScanner />
       <form action={addPantryItem} className="card space-y-2">
-        <p className="text-sm font-semibold">Ajouter au stock</p>
+        <p className="text-sm font-semibold">Ajout rapide au stock</p>
         <input name="name" list="foods" required placeholder="Aliment (ex : Blanc de poulet)" className="input" />
         <datalist id="foods">
           {FOODS.map((f) => (
@@ -110,6 +114,11 @@ function Stock() {
                         {p.quantity === 0 ? " · épuisé" : low ? " · bientôt fini" : ""}
                       </p>
                     </div>
+                    {(low || p.quantity === 0) && (
+                      <button className="btn-icon text-accent" aria-label="Ajouter à la liste de courses" onClick={() => addShopping(p.name)}>
+                        <ShoppingCart size={15} />
+                      </button>
+                    )}
                     <button className="btn-icon" aria-label="Retirer" onClick={() => adjustPantry(p.id, -step)}>
                       <Minus size={16} />
                     </button>
@@ -197,6 +206,7 @@ function Ideas({ sp }: { sp: SP }) {
         </form>
       </div>
 
+      <AiRecipes pantry={pantry} left={left} />
       {ideas.length === 0 && <Empty>Aucun repas faisable avec ces filtres. Élargis le coût ou inclus les repas avec 1 ingrédient manquant.</Empty>}
       {ideas.map((idea) => (
         <article key={idea.recipe.id} className="card space-y-2">
@@ -226,6 +236,11 @@ function Ideas({ sp }: { sp: SP }) {
             ))}
           </ul>
           <p className="text-xs text-muted">{idea.recipe.steps}</p>
+          {idea.missing.length > 0 && (
+            <button className="btn-ghost w-full py-2 text-xs" onClick={() => addManyShopping(idea.missing)}>
+              <ShoppingCart size={14} /> Ajouter {idea.missing.join(", ")} à la liste de courses
+            </button>
+          )}
           {idea.missing.length === 0 && (
             <CookButton recipeId={idea.recipe.id} meal={meal} ingredients={idea.ingredients.map((i) => ({ key: i.key, grams: i.grams, pantryId: i.pantryId }))} />
           )}

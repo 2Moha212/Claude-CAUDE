@@ -1,8 +1,8 @@
 // Service worker de PDM Tracker (scope : /Claude-CAUDE/pdm-app/). Changer VERSION à chaque déploiement si besoin.
-const VERSION = "v2";
+const VERSION = "v3";
 const CACHE = "pdm-" + VERSION;
 const BASE = new URL(self.registration.scope).pathname; // "/Claude-CAUDE/pdm-app/"
-const SHELL = ["", "nutrition/", "nutrition/scan/", "profil/", "frigo/", "sport/", "sport/seance/", "sport/exercice/", "planning/", "manifest.webmanifest", "icons/icon-192.png"].map((p) => BASE + p);
+const SHELL = ["", "nutrition/", "nutrition/scan/", "profil/", "frigo/", "sport/", "sport/seance/", "sport/exercice/", "planning/", "todo/", "manifest.webmanifest", "icons/icon-192.png"].map((p) => BASE + p);
 
 self.addEventListener("install", (e) => {
   // Pré-cache des pages : l'app fonctionne ensuite entièrement hors ligne.
@@ -55,5 +55,17 @@ self.addEventListener("fetch", (e) => {
       .catch(() =>
         caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === "navigate" ? caches.match(BASE) : Response.error())),
       ),
+  );
+});
+
+// Clic sur une notification de rappel : ouvre l'app sur l'onglet To-do.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => c.url.startsWith(self.registration.scope));
+      if (open) return open.focus();
+      return self.clients.openWindow(BASE + "todo/?tab=rappels");
+    }),
   );
 });

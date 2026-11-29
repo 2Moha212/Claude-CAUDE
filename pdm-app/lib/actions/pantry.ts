@@ -118,3 +118,41 @@ export async function updateBudget(fd: FormData) {
   await update("profile", 1, { budgetAmount: Math.max(0, n(fd.get("budgetAmount"), 60)), budgetPeriod: fd.get("budgetPeriod") === "month" ? "month" : "week" });
   notify();
 }
+
+/** Produit identifié (étiquette / marque) : ajout au frigo et, si un prix est donné, au budget. */
+export async function addScannedProduct(p: {
+  name: string;
+  generic: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  gramsPerUnit: number | null;
+  kcal100: number;
+  protein100: number;
+  carbs100: number;
+  fat100: number;
+  price: number;
+  store: string;
+  addExpense: boolean;
+}) {
+  const food = matchFood(p.generic) ?? matchFood(p.name);
+  await add("pantry", {
+    name: p.name.trim() || p.generic,
+    foodKey: food?.key ?? null,
+    category: p.category || food?.category || "autre",
+    quantity: p.quantity,
+    unit: p.unit,
+    gramsPerUnit: p.unit === "piece" ? p.gramsPerUnit || food?.gramsPerUnit || 100 : null,
+    quantityBought: p.quantity,
+    pricePaid: Math.max(0, p.price),
+    kcal100: p.kcal100,
+    protein100: p.protein100,
+    carbs100: p.carbs100,
+    fat100: p.fat100,
+  });
+  if (p.addExpense && p.price > 0) {
+    await add("expenses", { date: toDayString(), amount: Math.round(p.price * 100) / 100, store: p.store.trim() || "Courses", note: p.name.trim() || p.generic });
+  }
+  notify();
+  return food?.key ?? null;
+}

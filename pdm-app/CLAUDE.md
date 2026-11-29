@@ -33,7 +33,7 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 ## Architecture
 
 ```
-app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/
+app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/ · todo/ (?tab=courses|rappels)
   layout.tsx            coque (serveur, statique) : <main>, BottomNav, RegisterSW, métadonnées PWA
 components/             LiveBanner, MealScanner, SetLogger, EventForm, ProfileForm, ManualFoodForm, CookButton, StartWorkout, ui.tsx
 lib/
@@ -68,6 +68,8 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `templates` / `templateExercises` | séances types | templateId, exerciseId, order, targetSets, targetRepsMin/Max |
 | `workouts` / `sets` | séances, séries | date, templateId ; workoutId, exerciseId, weightKg, reps, rpe, note, isPR, createdAt |
 | `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
+| `shopping` | liste de courses | name, quantity (texte), foodKey, done |
+| `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
@@ -94,3 +96,11 @@ Modifier `TIMETABLE` dans `lib/timetable.ts` **et changer `TIMETABLE_SOURCE`** (
 - **révisions** (`type: "revision"`, 1 h 30) pour les examens des 21 jours suivants : 2-3 blocs les jours sans cours, 1-2 les jours de cours, sujet = compromis proximité de l'examen / blocs déjà faits ; pas de révisions les 24, 25, 31/12 et 1/01.
 
 `PLAN_VERSION` : à incrémenter quand les règles changent (l'onglet Planning propose alors « Mettre à jour mon planning »). `profile.planFrom/planTo` : sur ces jours, `getEventsForDay` masque les séances récurrentes déplaçables (remplacées par leurs copies datées). « Recalculer » relance `generatePlan()` (efface les créneaux `plan` à partir d'aujourd'hui) ; `clearPlan()` revient aux horaires habituels.
+
+## To-do, frigo intelligent et IA générique
+
+- **`lib/ai.ts` → `aiJSON(prompt, zodSchema, photo?)`** : appelle le fournisseur actif (Gemini : schéma dérivé du zod via `z.toJSONSchema`, puis validé ; Claude : `claudeJSON` avec sortie structurée). Utilisé par le scanner de produit (`ProductSchema`) et les idées IA (`RecipesSchema`), prompts dans `lib/mealPrompt.ts`.
+- **Frigo → Scanner un produit** (`components/ProductScanner.tsx`) : photo d'étiquette ou nom/marque → produit (contenance, macros /100, prix indicatif, idées) ; sans IA, recherche dans la base d'aliments. L'utilisateur saisit le prix payé → `addScannedProduct` (frigo + dépense au budget).
+- **Idées repas** : `AiRecipes` (3 recettes IA depuis le stock et le restant du jour) ; recettes avec ingrédients manquants → bouton « ajouter à la liste de courses » ; produits bientôt finis → 🛒.
+- **To-do → Courses** : liste, cocher = dans le panier, « Terminer les courses » (montant du ticket) → articles dans le frigo (montant réparti au prorata des prix moyens) + dépense au budget (`finishShopping`).
+- **To-do → Rappels** : phrase libre lue par `parseReminder` (`lib/reminders.ts` : jours, « demain », dates, heures, « prévenir 1h avant », « la veille ») ; un rappel daté crée un créneau `type: "rdv"` dans le planning. Notifications : `ReminderWatcher` (layout) vérifie toutes les 30 s quand l'app est ouverte → `showNotification` du service worker + bandeau. **Alerte garantie app fermée** : export `.ics` avec `VALARM` (« Ajouter à mon calendrier »). Pas de Web Push serveur (site statique).
