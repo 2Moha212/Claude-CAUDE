@@ -3,6 +3,7 @@ import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import RegisterSW from "@/components/RegisterSW";
 import ReminderWatcher from "@/components/ReminderWatcher";
+import SleepWatcher from "@/components/SleepWatcher";
 import { asset } from "@/lib/basePath";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BottomNav />
         <RegisterSW />
         <ReminderWatcher />
+        <SleepWatcher />
       </body>
     </html>
   );
