@@ -4,18 +4,19 @@ import { useEffect, useState } from "react";
 import { Camera, Check, KeyRound, Loader2, Trash2 } from "lucide-react";
 import { clearKey, getKey, getPreferred, maskKey, setKey, setPreferred, type AiProvider } from "@/lib/aiKey";
 
-const INFO: Record<AiProvider, { name: string; badge: string; prefix: string; placeholder: string; steps: React.ReactNode[] }> = {
+const INFO: Record<AiProvider, { name: string; badge: string; prefixes: string[]; placeholder: string; steps: React.ReactNode[] }> = {
   gemini: {
     name: "Gemini (Google)",
     badge: "gratuit",
-    prefix: "AIza",
-    placeholder: "AIza…",
+    // Google a plusieurs formats de clé (« AIza… », plus récemment « AQ.… ») : la validation réelle est faite par l'API.
+    prefixes: [],
+    placeholder: "Colle ta clé Gemini (AIza… ou AQ.…)",
     steps: [
       <>
         Va sur <b className="text-text">aistudio.google.com</b> et connecte-toi avec ton compte Google.
       </>,
       <>
-        Clique sur <b className="text-text">Get API key</b>, puis <b className="text-text">Create API key</b>, et copie la clé (elle commence par « AIza »).
+        Clique sur <b className="text-text">Get API key</b>, puis <b className="text-text">Create API key</b>, et copie la clé (elle commence par « AIza » ou « AQ. » selon les comptes).
       </>,
       <>Colle-la ci-dessous. Pas de carte bancaire : tu restes sur l&apos;offre gratuite (quota par jour largement suffisant pour tes repas).</>,
     ],
@@ -23,7 +24,7 @@ const INFO: Record<AiProvider, { name: string; badge: string; prefix: string; pl
   claude: {
     name: "Claude (Anthropic)",
     badge: "≈ 2 cts / photo",
-    prefix: "sk-ant-",
+    prefixes: ["sk-ant-"],
     placeholder: "sk-ant-…",
     steps: [
       <>
@@ -57,8 +58,12 @@ export default function AiKeyCard() {
 
   async function save() {
     const key = value.trim();
-    if (!key.startsWith(info.prefix)) {
-      setStatus({ kind: "err", text: `Une clé ${info.name} commence par « ${info.prefix} ».` });
+    if (/\s/.test(key) || key.length < 20) {
+      setStatus({ kind: "err", text: "Cette clé paraît incomplète : recopie-la en entier, sans espace." });
+      return;
+    }
+    if (info.prefixes.length && !info.prefixes.some((p) => key.startsWith(p))) {
+      setStatus({ kind: "err", text: `Une clé ${info.name} commence par « ${info.prefixes[0]} ».` });
       return;
     }
     setStatus({ kind: "busy", text: "Vérification de la clé…" });
