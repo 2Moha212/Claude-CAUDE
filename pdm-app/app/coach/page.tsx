@@ -142,7 +142,7 @@ export default function CoachPage() {
             <Loader2 size={14} className="animate-spin" /> Le coach réfléchit…
           </div>
         )}
-        {error && <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger">{error}</p>}
+        {error && <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger break-words [overflow-wrap:anywhere]">{error}</p>}
         <div ref={endRef} />
       </div>
 
