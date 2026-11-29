@@ -58,4 +58,52 @@ Règles :
 - "notes" : hypothèses de portion si tu as dû deviner, sinon chaîne vide.`;
 }
 
+// ---------- Produit (étiquette ou nom/marque) ----------
+export const ProductSchema = z.object({
+  name: z.string().describe("Nom commercial court, avec la marque (ex. « Skyr nature Siggi's »)"),
+  generic: z.string().describe("Nom générique simple en français (ex. « skyr nature », « blanc de poulet », « pâtes »)"),
+  category: z.enum(["proteines", "feculents", "legumes", "fruits", "laitiers", "matieres_grasses", "epicerie", "petit_dej", "plats", "snacks", "sucre", "boissons", "autre"]),
+  quantity: z.number().describe("Contenance de l'emballage dans l'unité choisie (ex. 450 pour 450 g, 6 pour 6 œufs)"),
+  unit: z.enum(["g", "ml", "piece"]),
+  gramsPerUnit: z.number().describe("Si unit = piece : poids d'une pièce en g, sinon 0"),
+  kcal100: z.number().describe("kcal pour 100 g/ml (valeur de l'étiquette si lisible)"),
+  protein100: z.number(),
+  carbs100: z.number(),
+  fat100: z.number(),
+  priceEstimate: z.number().describe("Prix indicatif en France en euros pour cet emballage"),
+  ideas: z.array(z.string()).describe("2 ou 3 idées de repas rapides avec ce produit, adaptées à une prise de masse"),
+});
+export type ProductInfo = z.infer<typeof ProductSchema>;
+
+export function productPrompt(text: string) {
+  return `Identifie ce produit alimentaire ${text ? `(« ${text} »)` : "à partir de la photo de son emballage / étiquette"}.
+- Si l'étiquette nutritionnelle est lisible, recopie ses valeurs pour 100 g ou 100 ml ; sinon donne des valeurs moyennes fiables pour ce produit.
+- Contenance : celle de l'emballage (lue sur la photo ou format le plus courant). Œufs, yaourts, barres… : unit = "piece" avec le poids d'une pièce.
+- Réponds en français.`;
+}
+
+// ---------- Idées de repas à partir du frigo ----------
+export const RecipesSchema = z.object({
+  recipes: z.array(
+    z.object({
+      name: z.string(),
+      minutes: z.number(),
+      ingredients: z.array(z.object({ name: z.string(), grams: z.number() })),
+      kcal: z.number(),
+      protein: z.number(),
+      carbs: z.number(),
+      fat: z.number(),
+      steps: z.string().describe("Préparation en 2 ou 3 phrases"),
+    }),
+  ),
+});
+export type RecipesResult = z.infer<typeof RecipesSchema>;
+
+export function recipesPrompt(stock: string[], left: { kcal: number; protein: number; carbs: number; fat: number }, meal: string) {
+  return `Propose 3 idées de ${meal} pour une prise de masse propre, faisables avec ce qu'il y a dans le frigo/placards (sel, poivre, épices et eau supposés disponibles) :
+${stock.join("\n")}
+Il reste à manger aujourd'hui : ${Math.round(left.kcal)} kcal, ${Math.round(left.protein)} g de protéines, ${Math.round(left.carbs)} g de glucides, ${Math.round(left.fat)} g de lipides.
+Chaque repas doit viser environ ${Math.round(Math.min(Math.max(left.kcal, 400), 950))} kcal et être riche en protéines. Donne les grammes de chaque ingrédient et les macros totales du repas. Réponds en français.`;
+}
+
 export class VisionError extends Error {}

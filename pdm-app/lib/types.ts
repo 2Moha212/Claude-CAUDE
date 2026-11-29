@@ -120,7 +120,7 @@ export interface Activity {
 export interface ScheduleEvent {
   id: number;
   title: string;
-  type: string; // cours | examen | muscu | foot | repas | revision | trajet | autre
+  type: string; // cours | examen | muscu | foot | repas | revision | trajet | rdv | autre
   dayOfWeek: number | null; // 1 = lundi … 7 = dimanche (récurrent)
   date: string | null; // ponctuel
   startTime: string;
@@ -129,6 +129,28 @@ export interface ScheduleEvent {
   notes: string | null;
   templateId: number | null;
   source?: string | null; // "kedge-2026-11" = emploi du temps importé, "plan" = généré par lib/planner.ts
+}
+
+export interface ShoppingItem {
+  id: number;
+  name: string;
+  quantity: string | null; // texte libre : « 1 kg », « x2 »
+  foodKey: string | null;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface Todo {
+  id: number;
+  title: string;
+  date: string | null; // YYYY-MM-DD
+  time: string | null; // HH:MM
+  remindMin: number | null; // rappel N minutes avant
+  notes: string | null;
+  done: boolean;
+  createdAt: number;
+  eventId: number | null; // créneau associé dans le planning
+  notifiedAt?: number | null;
 }
 
 export interface Tables {
@@ -144,6 +166,8 @@ export interface Tables {
   sets: WorkoutSet;
   activities: Activity;
   events: ScheduleEvent;
+  shopping: ShoppingItem;
+  todos: Todo;
 }
 
 export type TableName = keyof Tables;

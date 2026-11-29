@@ -122,6 +122,19 @@ export async function chatMealGemini(key: string, message: string, ctx: ChatCont
   return { ...meal, reply };
 }
 
+/** Appel générique : texte (+ photo facultative) → JSON brut, avec le schéma Gemini fourni. */
+export async function geminiJSON(key: string, prompt: string, schema: object, photoDataUrl?: string): Promise<unknown> {
+  const parts: object[] = [];
+  if (photoDataUrl) parts.push({ inline_data: { mime_type: "image/jpeg", data: photoDataUrl.replace(/^data:[^;]+;base64,/, "") } });
+  parts.push({ text: prompt });
+  const text = await generate(key, parts, schema);
+  try {
+    return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  } catch {
+    throw new VisionError("Réponse illisible de Gemini. Réessaie.");
+  }
+}
+
 /** Appel generateContent avec relais entre modèles (saturation 5xx, quota 429, modèle disparu 404). Renvoie le texte JSON. */
 async function generate(key: string, parts: object[], schema: object): Promise<string> {
   const request = (withSchema: boolean) =>

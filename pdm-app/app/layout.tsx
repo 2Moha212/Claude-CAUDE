@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import BottomNav from "@/components/BottomNav";
 import RegisterSW from "@/components/RegisterSW";
+import ReminderWatcher from "@/components/ReminderWatcher";
 import { asset } from "@/lib/basePath";
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="pt-safe mx-auto max-w-xl px-4 pb-28">{children}</main>
         <BottomNav />
         <RegisterSW />
+        <ReminderWatcher />
       </body>
     </html>
   );

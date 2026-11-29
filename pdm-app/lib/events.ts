@@ -5,6 +5,7 @@ export const EVENT_TYPES = {
   foot: { label: "Foot", color: "#34d399", bg: "bg-[#34d399]/15", text: "text-[#6ee7b7]" },
   revision: { label: "Révisions", color: "#22d3ee", bg: "bg-[#22d3ee]/15", text: "text-[#67e8f9]" },
   trajet: { label: "Trajet", color: "#94a3b8", bg: "bg-[#94a3b8]/15", text: "text-[#cbd5e1]" },
+  rdv: { label: "Rendez-vous", color: "#f472b6", bg: "bg-[#f472b6]/15", text: "text-[#f9a8d4]" },
   repas: { label: "Repas", color: "#fbbf24", bg: "bg-[#fbbf24]/15", text: "text-[#fcd34d]" },
   autre: { label: "Autre", color: "#c084fc", bg: "bg-[#c084fc]/15", text: "text-[#d8b4fe]" },
 } as const;

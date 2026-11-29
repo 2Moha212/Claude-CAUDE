@@ -54,6 +54,29 @@ export async function analyzeMeal(apiKey: string, dataUrl: string, hint?: string
   }
 }
 
+/** Appel générique : texte (+ photo facultative) → objet validé par le schéma zod. */
+export async function claudeJSON<T>(apiKey: string, prompt: string, schema: import("zod").ZodType<T>, photoDataUrl?: string): Promise<T> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000 });
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [];
+  if (photoDataUrl) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: photoDataUrl.replace(/^data:[^;]+;base64,/, "") } });
+  content.push({ type: "text", text: prompt });
+  try {
+    const response = await client.beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(schema) },
+      messages: [{ role: "user", content }],
+    });
+    if (response.stop_reason === "refusal") throw new VisionError("Claude a refusé cette demande.");
+    if (!response.parsed_output) throw new VisionError("Réponse illisible. Réessaie.");
+    return response.parsed_output as T;
+  } catch (e) {
+    throw toVisionError(e);
+  }
+}
+
 /** Chat nutrition avec Claude : description libre ou question (+ photo facultative) → aliments + réponse courte. */
 export async function chatMealClaude(apiKey: string, message: string, ctx: ChatContext, photoDataUrl?: string): Promise<ChatAnalysis> {
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000 });
