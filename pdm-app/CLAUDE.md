@@ -24,7 +24,10 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 - Paramètres dans la query string : `/sport/seance/?id=12`, `/nutrition/?date=YYYY-MM-DD`, `/frigo/?tab=idees`, `/planning/?day=…&view=semaine`. Toute page qui lit `useSearchParams()` est enveloppée dans `<Suspense>`.
 - Liens internes avec slash final (`/frigo/`). `next/link` et le routeur ajoutent le basePath ; pour une URL brute (icône, sw.js) utiliser `asset()` de `lib/basePath.ts`.
 - Rendu : le HTML pré-généré n'affiche que des squelettes (`<Loading/>`) ; les données (et la date du jour) ne sont lues qu'au montage côté navigateur → pas d'écart d'hydratation.
-- Scanner photo : sans clé → mode démo (`lib/demoScan.ts`). Avec la clé Anthropic de l'utilisateur (Profil → Analyse photo, `lib/aiKey.ts`, stockée dans `localStorage` de l'appareil uniquement, jamais dans le code ni les sauvegardes) → `lib/vision.ts` appelle Claude **depuis le navigateur** (`@anthropic-ai/sdk` avec `dangerouslyAllowBrowser`, `claude-opus-5-5`, sortie structurée zod, `fallbacks: "default"`). Module chargé en import dynamique.
+- Scanner photo : sans clé → mode démo (`lib/demoScan.ts`). Avec une clé de l'utilisateur (Profil → Analyse photo ; `lib/aiKey.ts`, `localStorage` de l'appareil uniquement, jamais dans le code ni les sauvegardes), l'analyse est faite **depuis le navigateur** :
+  - **Gemini** (par défaut, offre gratuite) : `lib/visionGemini.ts`, REST `generativelanguage.googleapis.com/v1beta` (en-tête `x-goog-api-key`), modèle choisi automatiquement via `models.list` (meilleur « Flash », mémorisé), `responseSchema` JSON, repli sans schéma et rechoix du modèle si 404 ;
+  - **Claude** (option payante) : `lib/vision.ts`, `@anthropic-ai/sdk` avec `dangerouslyAllowBrowser`, `claude-opus-5-5`, sortie structurée zod, `fallbacks: "default"`.
+  Consigne et schéma communs : `lib/mealPrompt.ts`. Modules chargés en import dynamique.
 
 ## Architecture
 

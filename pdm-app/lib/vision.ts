@@ -5,35 +5,14 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { z } from "zod";
+import { MealSchema, promptWithHint, VisionError } from "./mealPrompt";
 import type { ScanItem } from "./demoScan";
+
+export { VisionError };
 
 export const MODEL = "claude-opus-5-5";
 
-const MealSchema = z.object({
-  items: z.array(
-    z.object({
-      name: z.string().describe("Nom de l'aliment en français, précis (ex. « Riz basmati cuit », « Huile de cuisson »)"),
-      grams: z.number().describe("Poids estimé tel que servi (cuit si cuit), en grammes"),
-      kcal: z.number(),
-      protein: z.number().describe("Protéines en g pour ce poids"),
-      carbs: z.number().describe("Glucides en g pour ce poids"),
-      fat: z.number().describe("Lipides en g pour ce poids"),
-      confidence: z.enum(["faible", "moyenne", "elevee"]),
-    }),
-  ),
-  notes: z.string().describe("Une phrase courte : hypothèses importantes (sauce, huile, portion cachée) ou pourquoi la liste est vide"),
-});
 
-const PROMPT = `Tu es nutritionniste du sport. Analyse la photo de ce repas pour un suivi de prise de masse.
-- Liste chaque aliment visible séparément (féculent, source de protéines, légumes, sauce, fromage, pain, boisson…).
-- Estime le poids de chaque aliment tel que servi (cuit s'il est cuit) à partir de la taille de l'assiette, des couverts et des proportions habituelles. Une assiette plate standard fait environ 26 cm.
-- Ajoute une ligne « Huile / matière grasse de cuisson » si l'aspect le suggère (poêlé, frit, rôti), même si elle n'est pas visible.
-- Calcule kcal, protéines, glucides et lipides pour chaque poids estimé, avec des valeurs de référence type table CIQUAL (aliments cuits).
-- S'il ne s'agit pas d'un repas, renvoie une liste vide et explique pourquoi dans notes.
-Réponds en français.`;
-
-export class VisionError extends Error {}
 
 /** Vérifie la clé sans consommer de tokens. */
 export async function testKey(apiKey: string) {
@@ -62,7 +41,7 @@ export async function analyzeMeal(apiKey: string, dataUrl: string, hint?: string
           role: "user",
           content: [
             { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64 } },
-            { type: "text", text: hint?.trim() ? `${PROMPT}\nPrécision de l'utilisateur : ${hint.trim()}` : PROMPT },
+            { type: "text", text: promptWithHint(hint) },
           ],
         },
       ],
@@ -77,7 +56,7 @@ export async function analyzeMeal(apiKey: string, dataUrl: string, hint?: string
 
 function toVisionError(e: unknown): VisionError {
   if (e instanceof VisionError) return e;
-  if (e instanceof Anthropic.AuthenticationError) return new VisionError("Clé API refusée : vérifie-la dans Profil → Analyse photo.");
+  if (e instanceof Anthropic.AuthenticationError) return new VisionError("Clé Claude refusée : vérifie-la dans Profil → Analyse photo.");
   if (e instanceof Anthropic.PermissionDeniedError) return new VisionError("Cette clé n'a pas accès au modèle (compte ou crédits ?).");
   if (e instanceof Anthropic.RateLimitError) return new VisionError("Trop de demandes ou crédits épuisés. Réessaie dans un instant.");
   if (e instanceof Anthropic.InternalServerError) return new VisionError("Service momentanément surchargé. Réessaie dans un instant.");

@@ -7,7 +7,7 @@ import { Camera, ImagePlus, Loader2, Plus, RotateCcw, Sparkles, Trash2, Triangle
 import { MEAL_TYPES, guessMealType } from "@/lib/nutrition";
 import { addFoodEntries } from "@/lib/actions/nutrition";
 import { demoAnalysis, type ScanItem } from "@/lib/demoScan";
-import { getAiKey } from "@/lib/aiKey";
+import { activeProvider, type AiProvider } from "@/lib/aiKey";
 import { MacroPills } from "./ui";
 
 interface Item {
@@ -33,9 +33,9 @@ async function compress(file: File): Promise<string> {
 let nextId = 1;
 
 export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft: number }) {
-  const [apiKey, setApiKey] = useState<string | null>(null);
-  useEffect(() => setApiKey(getAiKey()), []);
-  const provider = apiKey ? "claude" : "demo";
+  const [ai, setAi] = useState<{ provider: AiProvider; key: string } | null>(null);
+  useEffect(() => setAi(activeProvider()), []);
+  const provider = ai?.provider ?? "demo";
   const [hint, setHint] = useState("");
   const router = useRouter();
   const camRef = useRef<HTMLInputElement>(null);
@@ -61,10 +61,14 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
       const dataUrl = await compress(file);
       setPreview(dataUrl);
       let data: { items: ScanItem[]; notes: string };
-      if (apiKey) {
-        // Analyse réelle : le téléphone appelle directement l'API Claude avec la clé enregistrée dans Profil.
+      if (ai?.provider === "gemini") {
+        // Analyse réelle : le téléphone appelle directement Gemini (offre gratuite) avec la clé enregistrée dans Profil.
+        const { analyzeMealGemini } = await import("@/lib/visionGemini");
+        data = await analyzeMealGemini(ai.key, dataUrl, hint);
+        setUsedProvider("Gemini");
+      } else if (ai?.provider === "claude") {
         const { analyzeMeal } = await import("@/lib/vision");
-        data = await analyzeMeal(apiKey, dataUrl, hint);
+        data = await analyzeMeal(ai.key, dataUrl, hint);
         setUsedProvider("Claude");
       } else {
         await new Promise((r) => setTimeout(r, 700));
@@ -131,7 +135,7 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
             <Link href="/profil/#analyse-photo" className="font-semibold underline">
               Activer l&apos;analyse réelle
             </Link>{" "}
-            (clé Claude, environ 2 centimes par photo).
+            (gratuit avec Gemini).
           </span>
         </p>
       ) : (
@@ -170,7 +174,7 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
           {loading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-sm">
               <Loader2 className="animate-spin" size={28} />
-              {provider === "claude" ? "Claude analyse ton assiette… (10 à 30 s)" : "Analyse de l'assiette…"}
+              {provider === "demo" ? "Analyse de l'assiette…" : `${provider === "gemini" ? "Gemini" : "Claude"} analyse ton assiette… (5 à 30 s)`}
             </div>
           )}
           <button
