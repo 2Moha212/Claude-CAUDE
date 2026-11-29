@@ -36,6 +36,7 @@ lib/
   idb.ts                IndexedDB : all/get/add/put/update/remove/clearAll/addMany + subscribe/notify (BroadcastChannel entre onglets)
   useData.ts            hook useData(fn, deps) : lit la base, relit à chaque notify()
   seed.ts               ensureReady() : données de démo au premier lancement ; resetDemo()
+  timetable.ts          emploi du temps KEDGE (cours + examens datés) ; applyTimetable() remplace les cours sans toucher au sport/repas
   backup.ts             export / import JSON de toutes les tables
   actions/*.ts          écritures (nutrition, pantry, sport, planning) → notify()
   data.ts               lectures partagées : profil, bilan du jour, budget, créneaux d'un jour
@@ -60,7 +61,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `templates` / `templateExercises` | séances types | templateId, exerciseId, order, targetSets, targetRepsMin/Max |
 | `workouts` / `sets` | séances, séries | date, templateId ; workoutId, exerciseId, weightKg, reps, rpe, note, isPR, createdAt |
 | `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
-| `events` | planning | title, type, dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId |
+| `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
 
@@ -72,3 +73,7 @@ Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans 
 - **Surcharge progressive** : double progression (reps jusqu'au haut de fourchette, puis +2,5 kg si ≥ 40 kg, sinon +1 kg).
 - **Budget** : alerte si dépensé > rythme attendu × 1,15 ou > budget.
 - **Idées repas** : portion ×0,6 à ×1,6 vers min(kcal restantes, 950) ; « J'ai mangé ça » écrit au journal et décrémente le stock.
+
+## Mettre à jour l'emploi du temps
+
+Modifier `TIMETABLE` dans `lib/timetable.ts` **et changer `TIMETABLE_SOURCE`** (ex. `kedge-2027-01`) : la carte « Mettre à jour mon emploi du temps » réapparaît alors dans l'onglet Planning des appareils déjà installés. Les installations neuves reçoivent directement la nouvelle version.

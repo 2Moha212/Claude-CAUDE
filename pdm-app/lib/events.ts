@@ -1,5 +1,6 @@
 export const EVENT_TYPES = {
   cours: { label: "Cours", color: "#60a5fa", bg: "bg-[#60a5fa]/15", text: "text-[#93c5fd]" },
+  examen: { label: "Examen", color: "#f87171", bg: "bg-[#f87171]/15", text: "text-[#fca5a5]" },
   muscu: { label: "Muscu", color: "#a3e635", bg: "bg-[#a3e635]/15", text: "text-[#bef264]" },
   foot: { label: "Foot", color: "#34d399", bg: "bg-[#34d399]/15", text: "text-[#6ee7b7]" },
   repas: { label: "Repas", color: "#fbbf24", bg: "bg-[#fbbf24]/15", text: "text-[#fcd34d]" },
@@ -19,4 +20,9 @@ export interface LiteEvent {
   startTime: string;
   endTime: string;
   location: string | null;
+}
+
+/** Créneaux qui se chevauchent (même jour) — pour signaler une séance de sport en même temps qu'un cours. */
+export function overlaps(a: { startTime: string; endTime: string }, b: { startTime: string; endTime: string }) {
+  return a.startTime < b.endTime && b.startTime < a.endTime;
 }

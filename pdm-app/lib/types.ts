@@ -116,7 +116,7 @@ export interface Activity {
 export interface ScheduleEvent {
   id: number;
   title: string;
-  type: string; // cours | muscu | foot | repas | autre
+  type: string; // cours | examen | muscu | foot | repas | autre
   dayOfWeek: number | null; // 1 = lundi … 7 = dimanche (récurrent)
   date: string | null; // ponctuel
   startTime: string;
@@ -124,6 +124,7 @@ export interface ScheduleEvent {
   location: string | null;
   notes: string | null;
   templateId: number | null;
+  source?: string | null; // ex. "kedge-2026-11" pour un emploi du temps importé
 }
 
 export interface Tables {
