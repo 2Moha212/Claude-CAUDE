@@ -1,19 +1,30 @@
-import { PageHeader } from "@/components/ui";
+"use client";
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { Loading, PageHeader } from "@/components/ui";
 import MealScanner from "@/components/MealScanner";
-import { aiProvider } from "@/lib/vision";
 import { isValidDay, toDayString } from "@/lib/dates";
 import { getDaySummary } from "@/lib/data";
+import { useData } from "@/lib/useData";
 
-export const dynamic = "force-dynamic";
-
-export default async function ScanPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
-  const sp = await searchParams;
-  const day = isValidDay(sp.date) ? sp.date : toDayString();
-  const { left } = await getDaySummary(day);
+export default function ScanPage() {
   return (
     <>
       <PageHeader title="Scanner un repas" subtitle="Photo → aliments, grammages et macros" />
-      <MealScanner date={day} provider={aiProvider() ?? "demo"} kcalLeft={Math.round(left.kcal)} />
+      <Suspense fallback={<Loading lines={1} />}>
+        <Scan />
+      </Suspense>
     </>
   );
+}
+
+function Scan() {
+  const param = useSearchParams().get("date");
+  const data = useData(async () => {
+    const day = isValidDay(param) ? param : toDayString();
+    return { day, left: (await getDaySummary(day)).left };
+  }, [param]);
+  if (!data) return <Loading lines={1} />;
+  return <MealScanner date={data.day} kcalLeft={Math.round(data.left.kcal)} />;
 }

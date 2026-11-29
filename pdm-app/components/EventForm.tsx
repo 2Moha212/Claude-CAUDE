@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Plus, X } from "lucide-react";
-import { saveEvent } from "@/app/actions/planning";
+import { saveEvent } from "@/lib/actions/planning";
 import { EVENT_TYPES } from "@/lib/events";
 import { DAY_NAMES } from "@/lib/dates";
 

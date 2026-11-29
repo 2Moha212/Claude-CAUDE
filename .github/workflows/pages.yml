@@ -1,0 +1,58 @@
+# Publie le site complet sur GitHub Pages :
+#   https://2moha212.github.io/Claude-CAUDE/          → appli d'audit (fichiers à la racine, inchangés)
+#   https://2moha212.github.io/Claude-CAUDE/pdm-app/  → PDM Tracker (export statique Next.js)
+# Prérequis (une fois) : Settings → Pages → Build and deployment → Source : « GitHub Actions ».
+name: Publier sur GitHub Pages
+
+on:
+  push:
+    branches: [claude/kedge-training-app-ne9a0z] # branche par défaut du dépôt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pdm-app/package-lock.json
+
+      - name: Installer les dépendances
+        working-directory: pdm-app
+        run: npm ci
+
+      - name: Export statique de PDM Tracker
+        working-directory: pdm-app
+        run: npm run build
+
+      - name: Assembler le site (audit + pdm-app)
+        run: bash pdm-app/scripts/assemble-site.sh _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}pdm-app/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,16 +1,25 @@
-"use server";
+"use client";
 
-import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
-import { nowTime, toDayString } from "@/lib/dates";
+import { add, all, notify, put, remove, update } from "../idb";
+import { nowTime, toDayString } from "../dates";
+import { getProfile } from "../data";
 
 function n(v: FormDataEntryValue | null, fallback = 0) {
   const x = parseFloat(String(v ?? "").replace(",", "."));
   return Number.isFinite(x) ? x : fallback;
 }
 
+async function upsertWeight(weightKg: number) {
+  const date = toDayString();
+  const existing = (await all("weightLogs")).find((l) => l.date === date);
+  if (existing) await update("weightLogs", existing.id, { weightKg });
+  else await add("weightLogs", { date, weightKg });
+}
+
 export async function updateProfile(fd: FormData) {
+  const cur = await getProfile();
   const data = {
+    ...cur,
     name: String(fd.get("name") || "Moi"),
     sex: fd.get("sex") === "F" ? "F" : "H",
     age: Math.round(n(fd.get("age"), 22)),
@@ -22,14 +31,10 @@ export async function updateProfile(fd: FormData) {
     fatPerKg: n(fd.get("fatPerKg"), 1),
     addExerciseCalories: fd.get("addExerciseCalories") === "on",
   };
-  await prisma.profile.upsert({ where: { id: 1 }, update: data, create: { id: 1, ...data } });
+  await put("profile", { ...data, id: 1 });
   // La pesée du jour alimente la courbe de prise de masse.
-  await prisma.weightLog.upsert({
-    where: { date: toDayString() },
-    update: { weightKg: data.weightKg },
-    create: { date: toDayString(), weightKg: data.weightKg },
-  });
-  revalidatePath("/", "layout");
+  await upsertWeight(data.weightKg);
+  notify();
 }
 
 export interface NewFoodItem {
@@ -46,8 +51,8 @@ export async function addFoodEntries(input: { date?: string; mealType: string; s
   const time = nowTime();
   const items = input.items.filter((i) => i.name.trim() && i.grams > 0);
   if (items.length === 0) return { ok: false };
-  await prisma.foodEntry.createMany({
-    data: items.map((i) => ({
+  for (const i of items) {
+    await add("foodEntries", {
       date,
       time,
       mealType: input.mealType,
@@ -58,22 +63,21 @@ export async function addFoodEntries(input: { date?: string; mealType: string; s
       protein: Math.round(i.protein * 10) / 10,
       carbs: Math.round(i.carbs * 10) / 10,
       fat: Math.round(i.fat * 10) / 10,
-    })),
-  });
-  revalidatePath("/", "layout");
+    });
+  }
+  notify();
   return { ok: true };
 }
 
 export async function deleteFoodEntry(id: number) {
-  await prisma.foodEntry.delete({ where: { id } }).catch(() => null);
-  revalidatePath("/", "layout");
+  await remove("foodEntries", id);
+  notify();
 }
 
 export async function logWeight(fd: FormData) {
   const w = n(fd.get("weightKg"));
   if (w <= 0) return;
-  const date = toDayString();
-  await prisma.weightLog.upsert({ where: { date }, update: { weightKg: w }, create: { date, weightKg: w } });
-  await prisma.profile.update({ where: { id: 1 }, data: { weightKg: w } });
-  revalidatePath("/", "layout");
+  await upsertWeight(w);
+  await update("profile", 1, { weightKg: w });
+  notify();
 }

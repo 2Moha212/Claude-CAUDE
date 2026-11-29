@@ -4,7 +4,8 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, Loader2, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { MEAL_TYPES, guessMealType } from "@/lib/nutrition";
-import { addFoodEntries } from "@/app/actions/nutrition";
+import { addFoodEntries } from "@/lib/actions/nutrition";
+import { demoAnalysis } from "@/lib/demoScan";
 import { MacroPills } from "./ui";
 
 interface Item {
@@ -14,14 +15,6 @@ interface Item {
   // valeurs pour 1 g, pour recalculer quand on ajuste le grammage
   per: { kcal: number; protein: number; carbs: number; fat: number };
   confidence?: string;
-}
-
-interface Analysis {
-  items: { name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number; confidence: string }[];
-  notes: string;
-  provider: string;
-  model?: string;
-  error?: string;
 }
 
 /** Réduit la photo (≤ 1280 px, JPEG) avant envoi : plus rapide sur mobile et moins cher côté API. */
@@ -37,7 +30,8 @@ async function compress(file: File): Promise<string> {
 
 let nextId = 1;
 
-export default function MealScanner({ date, provider, kcalLeft }: { date: string; provider: string; kcalLeft: number }) {
+export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft: number }) {
+  const provider = "demo";
   const router = useRouter();
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -58,13 +52,9 @@ export default function MealScanner({ date, provider, kcalLeft }: { date: string
     try {
       const dataUrl = await compress(file);
       setPreview(dataUrl);
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: dataUrl, mediaType: "image/jpeg" }),
-      });
-      const data = (await res.json()) as Analysis;
-      if (!res.ok || data.error) throw new Error(data.error ?? `Erreur ${res.status}`);
+      // Version statique : pas de serveur ni de clé API, l'analyse se fait en mode démo dans le navigateur.
+      await new Promise((r) => setTimeout(r, 700));
+      const data = demoAnalysis(dataUrl);
       setUsedProvider(data.provider);
       setNotes(data.notes);
       setItems(
@@ -111,7 +101,7 @@ export default function MealScanner({ date, provider, kcalLeft }: { date: string
           fat: i.per.fat * i.grams,
         })),
       });
-      router.push(`/nutrition?date=${date}`);
+      router.push(`/nutrition/?date=${date}`);
     });
   }
 
@@ -120,7 +110,7 @@ export default function MealScanner({ date, provider, kcalLeft }: { date: string
       {provider === "demo" && (
         <p className="flex items-start gap-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn">
           <TriangleAlert size={16} className="shrink-0" />
-          Mode démo : ajoute <code className="font-mono">AI_API_KEY</code> dans <code className="font-mono">.env.local</code> pour une vraie analyse. Le parcours complet reste testable.
+          Mode démo : l&apos;app en ligne n&apos;a pas de serveur, la photo n&apos;est pas analysée. Une assiette type est proposée, à corriger avant de valider.
         </p>
       )}
 

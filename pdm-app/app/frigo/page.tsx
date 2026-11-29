@@ -1,27 +1,39 @@
+"use client";
+
+import { Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, Minus, PiggyBank, Plus, Trash2 } from "lucide-react";
-import { Empty, MacroPills, PageHeader, Tabs } from "@/components/ui";
+import { Empty, Loading, MacroPills, PageHeader, Tabs } from "@/components/ui";
 import CookButton from "@/components/CookButton";
-import { prisma } from "@/lib/db";
+import { all } from "@/lib/idb";
+import { useData } from "@/lib/useData";
 import { getBudget, getDaySummary } from "@/lib/data";
 import { CATEGORIES, FOODS } from "@/lib/foods";
 import { generateIdeas, gramsInStock, pricePerGram } from "@/lib/mealgen";
 import { MEAL_TYPES } from "@/lib/nutrition";
 import { euro, int } from "@/lib/format";
 import { formatDayShort, toDayString } from "@/lib/dates";
-import { addExpense, addPantryItem, adjustPantry, deleteExpense, deletePantryItem, restockPantry, updateBudget } from "../actions/pantry";
-
-export const dynamic = "force-dynamic";
+import { addExpense, addPantryItem, adjustPantry, deleteExpense, deletePantryItem, restockPantry, updateBudget } from "@/lib/actions/pantry";
 
 type SP = { tab?: string; maxCost?: string; meal?: string; missing?: string };
 
-export default async function FrigoPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
+export default function FrigoPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Frigo />
+    </Suspense>
+  );
+}
+
+function Frigo() {
+  const params = useSearchParams();
+  const sp: SP = { tab: params.get("tab") ?? undefined, maxCost: params.get("maxCost") ?? undefined, meal: params.get("meal") ?? undefined, missing: params.get("missing") ?? undefined };
   const tab = sp.tab === "idees" || sp.tab === "budget" ? sp.tab : "stock";
   return (
     <>
       <PageHeader title="Frigo & budget" subtitle="Stock, idées repas et dépenses de courses" />
       <Tabs
-        base="/frigo"
+        base="/frigo/"
         current={tab}
         tabs={[
           { key: "stock", label: "Stock" },
@@ -38,8 +50,9 @@ export default async function FrigoPage({ searchParams }: { searchParams: Promis
 
 const UNIT_LABEL: Record<string, string> = { g: "g", ml: "ml", piece: "pc" };
 
-async function Stock() {
-  const items = await prisma.pantryItem.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }] });
+function Stock() {
+  const items = useData(async () => (await all("pantry")).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, "fr")), []);
+  if (!items) return <Loading />;
   const value = items.reduce((a, p) => a + gramsInStock(p) * pricePerGram(p), 0);
   const groups = Object.entries(CATEGORIES)
     .map(([k, label]) => ({ k, label, items: items.filter((i) => (i.category || "autre") === k) }))
@@ -97,16 +110,12 @@ async function Stock() {
                         {p.quantity === 0 ? " · épuisé" : low ? " · bientôt fini" : ""}
                       </p>
                     </div>
-                    <form action={adjustPantry.bind(null, p.id, -step)}>
-                      <button className="btn-icon" aria-label="Retirer">
-                        <Minus size={16} />
-                      </button>
-                    </form>
-                    <form action={adjustPantry.bind(null, p.id, step)}>
-                      <button className="btn-icon" aria-label="Ajouter">
-                        <Plus size={16} />
-                      </button>
-                    </form>
+                    <button className="btn-icon" aria-label="Retirer" onClick={() => adjustPantry(p.id, -step)}>
+                      <Minus size={16} />
+                    </button>
+                    <button className="btn-icon" aria-label="Ajouter" onClick={() => adjustPantry(p.id, step)}>
+                      <Plus size={16} />
+                    </button>
                   </div>
                   <details className="mt-1">
                     <summary className="cursor-pointer text-[11px] text-muted">Racheter / supprimer</summary>
@@ -116,11 +125,9 @@ async function Stock() {
                       <input name="price" type="number" step="0.01" placeholder="Prix €" className="input py-2" />
                       <button className="btn-ghost shrink-0 py-2">OK</button>
                     </form>
-                    <form action={deletePantryItem.bind(null, p.id)} className="mt-2">
-                      <button className="flex items-center gap-1 text-xs text-danger">
-                        <Trash2 size={12} /> Supprimer du stock
-                      </button>
-                    </form>
+                    <button className="mt-2 flex items-center gap-1 text-xs text-danger" onClick={() => deletePantryItem(p.id)}>
+                      <Trash2 size={12} /> Supprimer du stock
+                    </button>
                   </details>
                 </li>
               );
@@ -132,9 +139,14 @@ async function Stock() {
   );
 }
 
-async function Ideas({ sp }: { sp: SP }) {
-  const today = toDayString();
-  const [pantry, { left }] = await Promise.all([prisma.pantryItem.findMany(), getDaySummary(today)]);
+function Ideas({ sp }: { sp: SP }) {
+  const router = useRouter();
+  const data = useData(async () => {
+    const [pantry, { left }] = await Promise.all([all("pantry"), getDaySummary(toDayString())]);
+    return { pantry, left };
+  }, []);
+  if (!data) return <Loading />;
+  const { pantry, left } = data;
   const maxCost = sp.maxCost ? Number(sp.maxCost) : undefined;
   const allowMissing = sp.missing === "1" ? 1 : 0;
   const meal = sp.meal && sp.meal in MEAL_TYPES ? sp.meal : undefined;
@@ -145,11 +157,19 @@ async function Ideas({ sp }: { sp: SP }) {
       <div className="card">
         <p className="text-xs text-muted">Il te reste aujourd&apos;hui</p>
         <MacroPills kcal={Math.max(0, left.kcal)} p={Math.max(0, left.protein)} c={Math.max(0, left.carbs)} f={Math.max(0, left.fat)} />
-        <form className="mt-3 grid grid-cols-2 gap-2">
-          <input type="hidden" name="tab" value="idees" />
+        <form
+          className="mt-3 grid grid-cols-2 gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = new URLSearchParams();
+            q.set("tab", "idees");
+            for (const [k, v] of new FormData(e.currentTarget)) if (v) q.set(k, String(v));
+            router.replace(`/frigo/?${q.toString()}`);
+          }}
+        >
           <label>
             <span className="label">Repas</span>
-            <select name="meal" defaultValue={meal ?? ""} className="input py-2">
+            <select name="meal" key={`m${meal}`} defaultValue={meal ?? ""} className="input py-2">
               <option value="">Tous</option>
               {Object.entries(MEAL_TYPES).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -215,9 +235,10 @@ async function Ideas({ sp }: { sp: SP }) {
   );
 }
 
-async function Budget() {
-  const today = toDayString();
-  const { profile, expenses, status: b } = await getBudget(today);
+function Budget() {
+  const data = useData(async () => ({ today: toDayString(), ...(await getBudget(toDayString())) }), []);
+  if (!data) return <Loading />;
+  const { today, profile, expenses, status: b } = data;
   const inPeriod = expenses.filter((e) => e.date >= b.start && e.date <= b.end);
   const older = expenses.filter((e) => e.date < b.start).slice(0, 10);
   const pct = Math.min(100, (b.spent / Math.max(1, b.budget)) * 100);
@@ -292,7 +313,7 @@ async function Budget() {
         )}
       </section>
 
-      <form action={updateBudget} className="card space-y-2">
+      <form action={updateBudget} key={`${profile.budgetAmount}-${profile.budgetPeriod}`} className="card space-y-2">
         <p className="text-sm font-semibold">Réglage du budget nourriture</p>
         <div className="grid grid-cols-2 gap-2">
           <input name="budgetAmount" type="number" step="1" defaultValue={profile.budgetAmount} className="input" />
@@ -320,11 +341,9 @@ function ExpenseList({ items }: { items: { id: number; date: string; amount: num
             </p>
           </div>
           <span className="font-semibold tabular-nums">{euro(e.amount)}</span>
-          <form action={deleteExpense.bind(null, e.id)}>
-            <button className="p-1 text-muted active:text-danger" aria-label="Supprimer">
-              <Trash2 size={14} />
-            </button>
-          </form>
+          <button className="p-1 text-muted active:text-danger" aria-label="Supprimer" onClick={() => deleteExpense(e.id)}>
+            <Trash2 size={14} />
+          </button>
         </li>
       ))}
     </ul>

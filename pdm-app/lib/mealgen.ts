@@ -1,4 +1,4 @@
-import type { PantryItem } from "@prisma/client";
+import type { PantryItem } from "./types";
 import { FOOD_BY_KEY } from "./foods";
 import type { Totals } from "./nutrition";
 import { RECIPES, type Recipe } from "./recipes";
