@@ -1,10 +1,12 @@
 // Base d'aliments courants (valeurs pour 100 g, telles qu'achetées : riz/pâtes crus, viandes crues).
+import { EXTRA_ROWS } from "./foodsExtra";
+
 // pricePerKg : prix moyen indicatif en France, utilisé si aucun prix d'achat n'est connu.
 
 export interface Food {
   key: string;
   name: string;
-  category: "proteines" | "feculents" | "legumes" | "fruits" | "laitiers" | "matieres_grasses" | "epicerie";
+  category: "proteines" | "feculents" | "legumes" | "fruits" | "laitiers" | "matieres_grasses" | "epicerie" | "petit_dej" | "plats" | "snacks" | "sucre" | "boissons";
   kcal: number;
   protein: number;
   carbs: number;
@@ -22,6 +24,11 @@ export const CATEGORIES: Record<Food["category"] | "autre", string> = {
   laitiers: "Produits laitiers",
   matieres_grasses: "Matières grasses",
   epicerie: "Épicerie",
+  petit_dej: "Petit-déjeuner",
+  plats: "Plats & fast-food",
+  snacks: "Snacks",
+  sucre: "Produits sucrés",
+  boissons: "Boissons",
   autre: "Autre",
 };
 
@@ -67,6 +74,12 @@ export const FOODS: Food[] = [
   { key: "sauce_tomate", name: "Sauce tomate", category: "epicerie", kcal: 45, protein: 1.5, carbs: 7, fat: 1, unit: "g", pricePerKg: 3 },
   { key: "creme_legere", name: "Crème légère 15 %", category: "laitiers", kcal: 165, protein: 3, carbs: 4, fat: 15, unit: "ml", pricePerKg: 5 },
 ];
+
+// Base étendue (lib/foodsExtra.ts), ajoutée sans doublon de clé.
+for (const [key, name, category, kcal, protein, carbs, fat, unit, gramsPerUnit, pricePerKg] of EXTRA_ROWS) {
+  if (FOODS.some((f) => f.key === key)) continue;
+  FOODS.push({ key, name, category: category as Food["category"], kcal, protein, carbs, fat, unit, ...(gramsPerUnit ? { gramsPerUnit } : {}), pricePerKg });
+}
 
 export const FOOD_BY_KEY = new Map(FOODS.map((f) => [f.key, f]));
 
