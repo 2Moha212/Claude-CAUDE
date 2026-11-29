@@ -6,6 +6,7 @@ import { addDays, isoDayOfWeek, startOfWeek, toDayString } from "./dates";
 import { e1rm, estimateKcal } from "./sport";
 import type { NewRow } from "./types";
 import { timetableRows } from "./timetable";
+import { generatePlan } from "./planner";
 
 let readyPromise: Promise<void> | null = null;
 
@@ -274,4 +275,7 @@ export async function seedDemo() {
       };
     }),
   );
+
+  // Séances décalées autour de l'emploi du temps + révisions des partiels
+  await generatePlan();
 }

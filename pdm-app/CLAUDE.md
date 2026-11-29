@@ -36,6 +36,8 @@ lib/
   idb.ts                IndexedDB : all/get/add/put/update/remove/clearAll/addMany + subscribe/notify (BroadcastChannel entre onglets)
   useData.ts            hook useData(fn, deps) : lit la base, relit à chaque notify()
   seed.ts               ensureReady() : données de démo au premier lancement ; resetDemo()
+  planner.ts            planning automatique : trajets (30 min) autour des cours en présentiel, séances récurrentes
+                        décalées sur le créneau libre le plus proche, blocs de révision (1 h 30) avant chaque partiel
   timetable.ts          emploi du temps KEDGE (cours + examens datés) ; applyTimetable() remplace les cours sans toucher au sport/repas
   backup.ts             export / import JSON de toutes les tables
   actions/*.ts          écritures (nutrition, pantry, sport, planning) → notify()
@@ -77,3 +79,12 @@ Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans 
 ## Mettre à jour l'emploi du temps
 
 Modifier `TIMETABLE` dans `lib/timetable.ts` **et changer `TIMETABLE_SOURCE`** (ex. `kedge-2027-01`) : la carte « Mettre à jour mon emploi du temps » réapparaît alors dans l'onglet Planning des appareils déjà installés. Les installations neuves reçoivent directement la nouvelle version.
+
+## Planning automatique (`lib/planner.ts`)
+
+`generatePlan()` crée, d'aujourd'hui au dimanche suivant le dernier cours daté, des créneaux `source: "plan"` :
+- **trajets** (`type: "trajet"`, `COMMUTE_MIN` = 30) avant le premier et après le dernier cours en présentiel ; un cours « À distance » collé à un cours en présentiel est suivi sur place ;
+- **sport** : modèle = créneaux récurrents sportifs (`isMovableSport` : muscu, foot, « autre » dont le titre évoque marche/cardio…), même jour, placés sur le créneau libre le plus proche de l'heure habituelle (pas avant 7 h, fin ≤ 22 h 15, 15 min de marge, jamais avant un examen le jour J) ; le foot garde son horaire s'il est libre ; la marche reste collée à la séance précédente ;
+- **révisions** (`type: "revision"`, 1 h 30) pour les examens des 21 jours suivants : 2-3 blocs les jours sans cours, 1-2 les jours de cours, sujet = compromis proximité de l'examen / blocs déjà faits ; pas de révisions les 24, 25, 31/12 et 1/01.
+
+`profile.planFrom/planTo` : sur ces jours, `getEventsForDay` masque les séances récurrentes déplaçables (remplacées par leurs copies datées). « Recalculer » relance `generatePlan()` (efface les créneaux `plan` à partir d'aujourd'hui) ; `clearPlan()` revient aux horaires habituels.

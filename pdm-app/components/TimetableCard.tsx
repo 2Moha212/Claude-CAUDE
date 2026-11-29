@@ -1,39 +1,109 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CalendarCheck, GraduationCap } from "lucide-react";
+import { BookOpen, CalendarCheck, GraduationCap, RotateCcw, Sparkles } from "lucide-react";
 import { applyTimetable, loadedTimetable, TIMETABLE, TIMETABLE_SOURCE } from "@/lib/timetable";
+import { clearPlan, COMMUTE_MIN, generatePlan, type PlanSummary } from "@/lib/planner";
+import { getProfile } from "@/lib/data";
+import { formatDayShort } from "@/lib/dates";
 import { useData } from "@/lib/useData";
 
-/** Propose de charger (ou mettre à jour) l'emploi du temps KEDGE sur cet appareil. */
+function describe(s: PlanSummary) {
+  const h = Math.round(s.revisionMinutes / 60);
+  const parts = [`${s.moved} séance${s.moved > 1 ? "s" : ""} décalée${s.moved > 1 ? "s" : ""}`, `${s.revisions} créneaux de révision (${h} h)`, `${s.trips} trajets ajoutés`];
+  let msg = `Planning du ${formatDayShort(s.from)} au ${formatDayShort(s.to)} : ${parts.join(", ")}.`;
+  if (s.skipped.length) msg += ` ${s.skipped.length} séance${s.skipped.length > 1 ? "s" : ""} sans créneau libre (journée trop chargée) : ${s.skipped.map((x) => `${x.title} le ${formatDayShort(x.date)}`).join(", ")}.`;
+  return msg;
+}
+
+/** Assistant de l'onglet Planning : charge l'emploi du temps puis organise sport + révisions autour. */
 export default function TimetableCard() {
-  const loaded = useData(loadedTimetable, []);
+  const state = useData(async () => ({ loaded: await loadedTimetable(), profile: await getProfile() }), []);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  if (loaded === undefined) return null;
+  if (!state) return null;
 
-  const upToDate = loaded === TIMETABLE_SOURCE;
   const exams = TIMETABLE.filter((r) => r[4] === "examen").length;
+  const timetableOk = state.loaded === TIMETABLE_SOURCE;
+  const planOk = !!state.profile.planTo && state.profile.planBuiltFor === state.loaded;
+
   const run = () =>
     start(async () => {
-      const n = await applyTimetable();
-      setMsg(`${n} créneaux chargés (dont ${exams} examens). Tes séances de sport et rappels repas sont conservés.`);
+      if (!timetableOk) await applyTimetable();
+      const s = await generatePlan();
+      setMsg(s ? describe(s) : "Aucun cours daté : rien à organiser.");
     });
 
-  if (upToDate)
-    return msg ? <p className="mb-3 rounded-xl bg-ok/10 p-3 text-xs text-ok">{msg}</p> : null;
+  if (timetableOk && planOk)
+    return msg ? (
+      <p className="mb-3 flex items-start gap-2 rounded-xl bg-ok/10 p-3 text-xs text-ok">
+        <Sparkles size={14} className="mt-0.5 shrink-0" />
+        {msg}
+      </p>
+    ) : null;
 
   return (
     <section className="card mb-3 space-y-2 border-accent/50">
       <p className="flex items-center gap-2 text-sm font-semibold">
-        <GraduationCap size={18} className="text-accent" /> Emploi du temps KEDGE disponible
+        {timetableOk ? <BookOpen size={18} className="text-accent" /> : <GraduationCap size={18} className="text-accent" />}
+        {timetableOk ? "Organiser mes séances et mes révisions" : "Emploi du temps KEDGE disponible"}
       </p>
-      <p className="text-xs text-muted">
-        {TIMETABLE.length - exams} cours et {exams} examens du 30 novembre au 15 janvier. Remplace les cours {loaded ? "de la version précédente" : "de démonstration"} ; muscu, foot et repas ne bougent pas.
-      </p>
+      <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted">
+        {!timetableOk && (
+          <li>
+            {TIMETABLE.length - exams} cours et {exams} examens du 30 novembre au 15 janvier (remplacent les cours de démo).
+          </li>
+        )}
+        <li>{COMMUTE_MIN} min de trajet avant et après les cours en présentiel (pas pour « À distance »).</li>
+        <li>Tes séances (Push, Pull, foot, marche) gardent leur jour et sont décalées sur le créneau libre le plus proche, jamais avant un examen.</li>
+        <li>Blocs de révision de 1 h 30 pour chaque partiel, plus nombreux quand l&apos;examen approche.</li>
+      </ul>
       <button className="btn-primary w-full" disabled={pending} onClick={run}>
-        <CalendarCheck size={16} /> {pending ? "Chargement…" : loaded ? "Mettre à jour mon emploi du temps" : "Charger mon emploi du temps"}
+        <CalendarCheck size={16} /> {pending ? "Organisation…" : timetableOk ? "Organiser mon planning" : "Charger mon emploi du temps et organiser"}
       </button>
     </section>
+  );
+}
+
+/** Petits boutons en bas du planning : recalculer après une modification, ou revenir aux horaires habituels. */
+export function PlanTools() {
+  const profile = useData(getProfile, []);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (!profile?.planTo) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        <button
+          className="flex items-center gap-1 text-accent"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const s = await generatePlan();
+              setMsg(s ? describe(s) : null);
+            })
+          }
+        >
+          <Sparkles size={12} /> Recalculer séances et révisions
+        </button>
+        <button
+          className="flex items-center gap-1 text-muted"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              if (!confirm("Supprimer le planning automatique (séances décalées, révisions, trajets) et revenir aux horaires habituels ?")) return;
+              await clearPlan();
+              setMsg("Planning automatique supprimé.");
+            })
+          }
+        >
+          <RotateCcw size={12} /> Revenir aux horaires habituels
+        </button>
+      </div>
+      <p className="text-[11px] text-muted">
+        Planning automatique jusqu&apos;au {formatDayShort(profile.planTo)}. Tu peux modifier chaque créneau à la main ; « Recalculer » repart de tes horaires habituels.
+      </p>
+      {msg && <p className="text-xs text-ok">{msg}</p>}
+    </div>
   );
 }

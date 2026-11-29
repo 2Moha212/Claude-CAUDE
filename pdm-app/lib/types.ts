@@ -14,6 +14,10 @@ export interface Profile {
   addExerciseCalories: boolean;
   budgetAmount: number;
   budgetPeriod: string; // "week" | "month"
+  // Planning automatique (lib/planner.ts) : période couverte et emploi du temps utilisé
+  planFrom?: string | null;
+  planTo?: string | null;
+  planBuiltFor?: string | null;
 }
 
 export interface WeightLog {
@@ -116,7 +120,7 @@ export interface Activity {
 export interface ScheduleEvent {
   id: number;
   title: string;
-  type: string; // cours | examen | muscu | foot | repas | autre
+  type: string; // cours | examen | muscu | foot | repas | revision | trajet | autre
   dayOfWeek: number | null; // 1 = lundi … 7 = dimanche (récurrent)
   date: string | null; // ponctuel
   startTime: string;
@@ -124,7 +128,7 @@ export interface ScheduleEvent {
   location: string | null;
   notes: string | null;
   templateId: number | null;
-  source?: string | null; // ex. "kedge-2026-11" pour un emploi du temps importé
+  source?: string | null; // "kedge-2026-11" = emploi du temps importé, "plan" = généré par lib/planner.ts
 }
 
 export interface Tables {
