@@ -25,7 +25,7 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 - Liens internes avec slash final (`/frigo/`). `next/link` et le routeur ajoutent le basePath ; pour une URL brute (icône, sw.js) utiliser `asset()` de `lib/basePath.ts`.
 - Rendu : le HTML pré-généré n'affiche que des squelettes (`<Loading/>`) ; les données (et la date du jour) ne sont lues qu'au montage côté navigateur → pas d'écart d'hydratation.
 - Scanner photo : sans clé → mode démo (`lib/demoScan.ts`). Avec une clé de l'utilisateur (Profil → Analyse photo ; `lib/aiKey.ts`, `localStorage` de l'appareil uniquement, jamais dans le code ni les sauvegardes), l'analyse est faite **depuis le navigateur** :
-  - **Gemini** (par défaut, offre gratuite) : `lib/visionGemini.ts`, REST `generativelanguage.googleapis.com/v1beta` (en-tête `x-goog-api-key`), modèle choisi automatiquement via `models.list` (meilleur « Flash », mémorisé), `responseSchema` JSON, repli sans schéma et rechoix du modèle si 404 ;
+  - **Gemini** (par défaut, offre gratuite) : `lib/visionGemini.ts`, REST `generativelanguage.googleapis.com/v1beta` (en-tête `x-goog-api-key`), modèles choisis automatiquement via `models.list` (Flash du plus récent au plus léger, liste mémorisée), `responseSchema` JSON, repli sans schéma. Si Gemini gratuit est saturé (5xx) ou limité (429) : un nouvel essai, puis relais sur le modèle suivant ; le modèle qui a répondu reste prioritaire 30 min ; 404 → liste rechargée ;
   - **Claude** (option payante) : `lib/vision.ts`, `@anthropic-ai/sdk` avec `dangerouslyAllowBrowser`, `claude-opus-5-5`, sortie structurée zod, `fallbacks: "default"`.
   Consigne et schéma communs : `lib/mealPrompt.ts`. Modules chargés en import dynamique.
 
