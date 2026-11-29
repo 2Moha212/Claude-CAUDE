@@ -27,7 +27,8 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 - Scanner photo : sans clé → mode démo (`lib/demoScan.ts`). Avec une clé de l'utilisateur (Profil → Analyse photo ; `lib/aiKey.ts`, `localStorage` de l'appareil uniquement, jamais dans le code ni les sauvegardes), l'analyse est faite **depuis le navigateur** :
   - **Gemini** (par défaut, offre gratuite) : `lib/visionGemini.ts`, REST `generativelanguage.googleapis.com/v1beta` (en-tête `x-goog-api-key`), modèles choisis automatiquement via `models.list` (Flash du plus récent au plus léger, liste mémorisée), `responseSchema` JSON, repli sans schéma. Si Gemini gratuit est saturé (5xx) ou limité (429) : un nouvel essai, puis relais sur le modèle suivant ; le modèle qui a répondu reste prioritaire 30 min ; 404 → liste rechargée ;
   - **Claude** (option payante) : `lib/vision.ts`, `@anthropic-ai/sdk` avec `dangerouslyAllowBrowser`, `claude-opus-5-5`, sortie structurée zod, `fallbacks: "default"`.
-  Consigne et schéma communs : `lib/mealPrompt.ts`. Modules chargés en import dynamique.
+  Consigne et schéma communs : `lib/mealPrompt.ts`.
+- **Chat nutrition** (`components/NutritionChat.tsx`, onglet Nutrition) : texte libre (« 1 scoop de whey + une banane »), question ou photo → `chatMealGemini` / `chatMealClaude` (schéma `ChatSchema` = aliments + `reply`, contexte du jour : objectifs, restant, déjà mangé). Sans clé ou IA indisponible → `lib/localParse.ts` (lecture locale avec la base d'aliments : quantités, unités scoop / cuillère / tranche / verre / canette, portions par défaut). Historique par jour en `sessionStorage`. Modules chargés en import dynamique.
 
 ## Architecture
 

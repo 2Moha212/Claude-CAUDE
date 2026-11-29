@@ -4,7 +4,7 @@
 // L'offre gratuite de l'API Gemini suffit pour quelques repas par jour.
 
 import { getGeminiModels, getRecentGeminiModel, setGeminiModel, setGeminiModels } from "./aiKey";
-import { promptWithHint, VisionError, type MealAnalysis } from "./mealPrompt";
+import { chatPrompt, promptWithHint, VisionError, type ChatAnalysis, type ChatContext, type MealAnalysis } from "./mealPrompt";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 const FALLBACK_MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
@@ -34,6 +34,8 @@ const RESPONSE_SCHEMA = {
   },
   required: ["items", "notes"],
 };
+
+const CHAT_SCHEMA = { ...RESPONSE_SCHEMA, properties: { ...RESPONSE_SCHEMA.properties, reply: { type: "STRING" } }, required: ["items", "notes", "reply"] };
 
 interface GeminiError {
   error?: { code?: number; message?: string; status?: string; details?: { reason?: string }[] };
@@ -98,10 +100,34 @@ export async function testGeminiKey(key: string) {
 
 export async function analyzeMealGemini(key: string, dataUrl: string, hint?: string): Promise<MealAnalysis> {
   const data = dataUrl.replace(/^data:[^;]+;base64,/, "");
+  const parts = [{ inline_data: { mime_type: "image/jpeg", data } }, { text: promptWithHint(hint) }];
+  const json = await generate(key, parts, RESPONSE_SCHEMA);
+  return normalize(json);
+}
+
+/** Chat nutrition : description libre (« un scoop de whey ») ou question → aliments + réponse courte. */
+export async function chatMealGemini(key: string, message: string, ctx: ChatContext, photoDataUrl?: string): Promise<ChatAnalysis> {
+  const parts: object[] = [];
+  if (photoDataUrl) parts.push({ inline_data: { mime_type: "image/jpeg", data: photoDataUrl.replace(/^data:[^;]+;base64,/, "") } });
+  parts.push({ text: chatPrompt(message || "Voici la photo de ce que je mange.", ctx) });
+  const json = await generate(key, parts, CHAT_SCHEMA);
+  const meal = normalize(json);
+  let reply = "";
+  try {
+    const r = JSON.parse(json.replace(/^```(?:json)?\s*|\s*```$/g, "")).reply;
+    reply = typeof r === "string" ? r : "";
+  } catch {
+    /* normalize a déjà validé le JSON */
+  }
+  return { ...meal, reply };
+}
+
+/** Appel generateContent avec relais entre modèles (saturation 5xx, quota 429, modèle disparu 404). Renvoie le texte JSON. */
+async function generate(key: string, parts: object[], schema: object): Promise<string> {
   const request = (withSchema: boolean) =>
     JSON.stringify({
-      contents: [{ role: "user", parts: [{ inline_data: { mime_type: "image/jpeg", data } }, { text: promptWithHint(hint) }] }],
-      generationConfig: { responseMimeType: "application/json", ...(withSchema ? { responseSchema: RESPONSE_SCHEMA } : {}), temperature: 0.2 },
+      contents: [{ role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json", ...(withSchema ? { responseSchema: schema } : {}), temperature: 0.2 },
     });
 
   let models = getGeminiModels();
@@ -114,7 +140,6 @@ export async function analyzeMealGemini(key: string, dataUrl: string, hint?: str
   let lastError: { status: number; body: GeminiError } | null = null;
   for (let i = 0; i < models.length && i < 6; i++) {
     const model = models[i];
-    // Gemini gratuit peut être saturé (503) ou limité par modèle (429) : un essai rapide, puis le modèle suivant.
     for (let attempt = 0; attempt < 2; attempt++) {
       let { res, body } = await call(key, `models/${model}:generateContent`, { method: "POST", body: request(true) });
       if (res.status === 400 && /schema/i.test(body.error?.message ?? "")) {
@@ -122,11 +147,10 @@ export async function analyzeMealGemini(key: string, dataUrl: string, hint?: str
       }
       if (res.ok) {
         setGeminiModel(model);
-        return parseResponse(body);
+        return responseText(body);
       }
       lastError = { status: res.status, body };
       if (res.status === 404 && !refreshed) {
-        // Modèle retiré ou renommé : on recharge la liste et on recommence.
         refreshed = true;
         models = await pickModels(key).catch(() => models.slice(i + 1));
         i = -1;
@@ -143,7 +167,7 @@ export async function analyzeMealGemini(key: string, dataUrl: string, hint?: str
   throw toError(lastError.status >= 500 ? lastError.status : 503, lastError.body);
 }
 
-function parseResponse(body: unknown): MealAnalysis {
+function responseText(body: unknown): string {
   const out = body as {
     promptFeedback?: { blockReason?: string };
     candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -151,8 +175,8 @@ function parseResponse(body: unknown): MealAnalysis {
   if (out.promptFeedback?.blockReason) throw new VisionError("Gemini a refusé cette photo. Essaie une autre photo ou la saisie manuelle.");
   const cand = out.candidates?.[0];
   const text = (cand?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("");
-  if (!text) throw new VisionError(cand?.finishReason === "SAFETY" ? "Gemini a refusé cette photo." : "Réponse vide de Gemini. Réessaie.");
-  return normalize(text);
+  if (!text) throw new VisionError(cand?.finishReason === "SAFETY" ? "Gemini a refusé cette demande." : "Réponse vide de Gemini. Réessaie.");
+  return text;
 }
 
 /** Lecture tolérante du JSON renvoyé (nombres en texte, champ manquant…). */

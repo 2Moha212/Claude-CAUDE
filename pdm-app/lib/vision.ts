@@ -5,7 +5,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { MealSchema, promptWithHint, VisionError } from "./mealPrompt";
+import { ChatSchema, chatPrompt, MealSchema, promptWithHint, VisionError, type ChatAnalysis, type ChatContext } from "./mealPrompt";
 import type { ScanItem } from "./demoScan";
 
 export { VisionError };
@@ -47,6 +47,29 @@ export async function analyzeMeal(apiKey: string, dataUrl: string, hint?: string
       ],
     });
     if (response.stop_reason === "refusal") throw new VisionError("L'analyse a été refusée pour cette photo. Essaie une autre photo ou la saisie manuelle.");
+    if (!response.parsed_output) throw new VisionError("Réponse illisible. Réessaie.");
+    return response.parsed_output;
+  } catch (e) {
+    throw toVisionError(e);
+  }
+}
+
+/** Chat nutrition avec Claude : description libre ou question (+ photo facultative) → aliments + réponse courte. */
+export async function chatMealClaude(apiKey: string, message: string, ctx: ChatContext, photoDataUrl?: string): Promise<ChatAnalysis> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, timeout: 90_000 });
+  const content: Anthropic.Beta.Messages.BetaContentBlockParam[] = [];
+  if (photoDataUrl) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: photoDataUrl.replace(/^data:[^;]+;base64,/, "") } });
+  content.push({ type: "text", text: chatPrompt(message || "Voici la photo de ce que je mange.", ctx) });
+  try {
+    const response = await client.beta.messages.parse({
+      model: MODEL,
+      max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low", format: betaZodOutputFormat(ChatSchema) },
+      messages: [{ role: "user", content }],
+    });
+    if (response.stop_reason === "refusal") throw new VisionError("Claude a refusé cette demande.");
     if (!response.parsed_output) throw new VisionError("Réponse illisible. Réessaie.");
     return response.parsed_output;
   } catch (e) {
