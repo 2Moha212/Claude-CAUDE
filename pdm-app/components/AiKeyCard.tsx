@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Camera, Check, KeyRound, Loader2, Trash2 } from "lucide-react";
+import { Camera, Check, Copy, KeyRound, Loader2, Stethoscope, Trash2 } from "lucide-react";
 import { clearKey, getKey, getPreferred, maskKey, setKey, setPreferred, type AiProvider } from "@/lib/aiKey";
 
 const INFO: Record<AiProvider, { name: string; badge: string; prefixes: string[]; placeholder: string; steps: React.ReactNode[] }> = {
@@ -45,6 +45,23 @@ export default function AiKeyCard() {
   const [preferred, setPref] = useState<AiProvider>("gemini");
   const [value, setValue] = useState("");
   const [status, setStatus] = useState<{ kind: "ok" | "err" | "busy"; text: string } | null>(null);
+  const [diag, setDiag] = useState<string[] | null>(null);
+  const [diagBusy, setDiagBusy] = useState(false);
+
+  async function runDiag() {
+    const key = keys.gemini;
+    if (!key) return;
+    setDiagBusy(true);
+    setDiag(null);
+    try {
+      const { diagnoseGemini } = await import("@/lib/visionGemini");
+      setDiag(await diagnoseGemini(key));
+    } catch (e) {
+      setDiag([`Erreur : ${e instanceof Error ? e.message : String(e)}`]);
+    } finally {
+      setDiagBusy(false);
+    }
+  }
 
   useEffect(() => {
     setKeys({ gemini: getKey("gemini"), claude: getKey("claude") });
@@ -77,7 +94,13 @@ export default function AiKeyCard() {
       setValue("");
       setStatus({ kind: "ok", text: `Clé valide, enregistrée sur cet appareil. Le scanner utilise maintenant ${info.name}.` });
     } catch (e) {
-      setStatus({ kind: "err", text: e instanceof Error ? e.message : "Clé non vérifiée." });
+      const msg = e instanceof Error ? e.message : "Clé non vérifiée.";
+      setStatus({ kind: "err", text: msg });
+      if (tab === "gemini" && /joindre|réseau/i.test(msg)) {
+        // On enregistre quand même pour permettre le diagnostic et un nouvel essai plus tard.
+        setKey("gemini", key);
+        setKeys((k) => ({ ...k, gemini: key }));
+      }
     }
   }
 
@@ -125,6 +148,22 @@ export default function AiKeyCard() {
               <Trash2 size={12} /> Supprimer
             </button>
           </div>
+          {tab === "gemini" && (
+            <button className="btn-ghost w-full py-2 text-xs" onClick={runDiag} disabled={diagBusy}>
+              {diagBusy ? <Loader2 size={14} className="animate-spin" /> : <Stethoscope size={14} />} {diagBusy ? "Diagnostic en cours (≈ 20 s)…" : "Diagnostic (si la photo ne marche pas)"}
+            </button>
+          )}
+          {diag && tab === "gemini" && (
+            <div className="space-y-2 rounded-xl bg-surface-2 p-2.5">
+              <pre className="whitespace-pre-wrap break-words font-mono text-[10px] leading-snug text-muted">{diag.join("\n")}</pre>
+              <button
+                className="flex items-center gap-1 text-xs text-accent"
+                onClick={() => navigator.clipboard?.writeText(diag.join("\n")).catch(() => null)}
+              >
+                <Copy size={12} /> Copier le résultat (sans la clé) pour l&apos;envoyer
+              </button>
+            </div>
+          )}
           {active !== tab && (
             <button
               className="btn-ghost w-full py-2 text-xs"

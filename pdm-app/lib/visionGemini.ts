@@ -3,7 +3,7 @@
 // Analyse photo d'un repas avec Gemini (Google), appelée directement depuis le navigateur avec la clé de l'utilisateur.
 // L'offre gratuite de l'API Gemini suffit pour quelques repas par jour.
 
-import { getGeminiModels, getRecentGeminiModel, setGeminiModel, setGeminiModels } from "./aiKey";
+import { getGeminiModels, getGeminiTransport, getRecentGeminiModel, setGeminiModel, setGeminiModels, setGeminiTransport, type GeminiTransport } from "./aiKey";
 import { chatPrompt, promptWithHint, VisionError, type ChatAnalysis, type ChatContext, type MealAnalysis } from "./mealPrompt";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
@@ -41,15 +41,88 @@ interface GeminiError {
   error?: { code?: number; message?: string; status?: string; details?: { reason?: string }[] };
 }
 
-async function call(key: string, path: string, init?: RequestInit) {
-  let res: Response;
-  try {
-    res = await fetch(`${API}/${path}`, { ...init, headers: { "Content-Type": "application/json", "x-goog-api-key": key, ...(init?.headers ?? {}) } });
-  } catch {
-    throw new VisionError("Pas de connexion à Gemini (réseau ?).");
+const VERTEX = "https://aiplatform.googleapis.com/v1/publishers/google";
+const TIMEOUT_MS = 90_000;
+
+/** URL et en-têtes selon la façon de joindre Gemini. */
+function endpoint(t: GeminiTransport, key: string, path: string): { url: string; headers: Record<string, string> } | null {
+  if (t === "vertex") {
+    // Vertex AI « express » (clés « AQ.… » de Google Cloud) : pas de liste de modèles.
+    if (!path.includes(":generateContent")) return null;
+    return { url: `${VERTEX}/${path}?key=${encodeURIComponent(key)}`, headers: {} };
   }
-  const body = (await res.json().catch(() => ({}))) as GeminiError & Record<string, unknown>;
-  return { res, body };
+  const url = `${API}/${path}`;
+  if (t === "query") return { url: `${url}${url.includes("?") ? "&" : "?"}key=${encodeURIComponent(key)}`, headers: {} };
+  return { url, headers: { "x-goog-api-key": key } };
+}
+
+function transportsFor(key: string): GeminiTransport[] {
+  const order: GeminiTransport[] = key.startsWith("AQ.") ? ["header", "query", "vertex"] : ["header", "query"];
+  const saved = getGeminiTransport();
+  return saved && order.includes(saved) ? [saved, ...order.filter((t) => t !== saved)] : order;
+}
+
+async function once(t: GeminiTransport, key: string, path: string, init?: RequestInit) {
+  const ep = endpoint(t, key, path);
+  if (!ep) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(ep.url, { ...init, signal: ctrl.signal, headers: { "Content-Type": "application/json", ...ep.headers } });
+    const body = (await res.json().catch(() => ({}))) as GeminiError & Record<string, unknown>;
+    return { res, body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Appel à Gemini en essayant plusieurs façons de le joindre (certains navigateurs ou types de clés n'en acceptent
+ * qu'une) ; la première qui répond est retenue pour les fois suivantes.
+ */
+async function call(key: string, path: string, init?: RequestInit) {
+  let firstHttp: { res: Response; body: GeminiError & Record<string, unknown>; t: GeminiTransport } | null = null;
+  let netError = "";
+  for (const t of transportsFor(key)) {
+    try {
+      const r = await once(t, key, path, init);
+      if (!r) continue;
+      if (r.res.ok || (r.res.status !== 401 && r.res.status !== 403 && r.res.status !== 404 && r.res.status !== 400)) {
+        setGeminiTransport(t);
+        return r;
+      }
+      if (!firstHttp) firstHttp = { ...r, t };
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      netError = name === "AbortError" ? "délai dépassé" : e instanceof Error ? e.message : String(e);
+    }
+  }
+  if (firstHttp) return firstHttp;
+  throw new VisionError(`Impossible de joindre Gemini (${netError || "réseau"}). Lance « Diagnostic » dans Profil → Analyse photo et envoie-moi le résultat.`);
+}
+
+/** Diagnostic : teste chaque façon de joindre Gemini avec cette clé (liste des modèles + petite requête texte). */
+export async function diagnoseGemini(key: string): Promise<string[]> {
+  const lines: string[] = [`Clé : ${key.slice(0, 4)}… (${key.length} caractères)`];
+  const fmt = (r: { res: Response; body: GeminiError } | null) =>
+    !r ? "non applicable" : r.res.ok ? `OK (${r.res.status})` : `${r.res.status} ${r.body.error?.status ?? ""} — ${(r.body.error?.message ?? "").slice(0, 140)}`;
+  const tiny = JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Réponds juste OK." }] }] });
+  for (const t of ["header", "query", "vertex"] as GeminiTransport[]) {
+    for (const [label, path, init] of [
+      ["liste", "models?pageSize=50", undefined],
+      ["texte (2.5-flash)", "models/gemini-2.5-flash:generateContent", { method: "POST", body: tiny }],
+    ] as const) {
+      try {
+        const r = await once(t, key, path, init as RequestInit | undefined);
+        lines.push(`${t} · ${label} : ${fmt(r)}`);
+        if (r?.res.ok) setGeminiTransport(t);
+      } catch (e) {
+        lines.push(`${t} · ${label} : ÉCHEC RÉSEAU (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)})`);
+      }
+    }
+  }
+  lines.push(`Navigateur : ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, "").slice(0, 120)}`);
+  return lines;
 }
 
 function toError(status: number, body: GeminiError): VisionError {
@@ -67,8 +140,24 @@ function toError(status: number, body: GeminiError): VisionError {
  * pas en dur). Le premier sert par défaut, les suivants prennent le relais si Gemini est saturé.
  */
 export async function pickModels(key: string): Promise<string[]> {
-  const { res, body } = await call(key, "models?pageSize=1000");
-  if (!res.ok) throw toError(res.status, body);
+  let res: Response, body: GeminiError & Record<string, unknown>;
+  try {
+    ({ res, body } = await call(key, "models?pageSize=1000"));
+  } catch (e) {
+    if (key.startsWith("AQ.")) {
+      // Clé Vertex AI : pas de liste de modèles, on part sur les noms connus.
+      setGeminiModels(FALLBACK_MODELS.filter((m) => !m.includes("latest")));
+      return getGeminiModels();
+    }
+    throw e;
+  }
+  if (!res.ok) {
+    if (key.startsWith("AQ.") && [400, 401, 403].includes(res.status)) {
+      setGeminiModels(FALLBACK_MODELS.filter((m) => !m.includes("latest")));
+      return getGeminiModels();
+    }
+    throw toError(res.status, body);
+  }
   const models = ((body as { models?: { name: string; supportedGenerationMethods?: string[] }[] }).models ?? [])
     .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
     .map((m) => m.name.replace(/^models\//, ""))
@@ -95,7 +184,9 @@ export async function pickModel(key: string): Promise<string> {
 
 /** Vérifie la clé et mémorise le modèle choisi. */
 export async function testGeminiKey(key: string) {
-  return pickModels(key);
+  await pickModels(key);
+  // Petite requête texte : vérifie que la génération passe vraiment (clé, quota, pays, façon de joindre Gemini).
+  await generate(key, [{ text: "Réponds juste OK." }], { type: "OBJECT", properties: { ok: { type: "STRING" } }, required: ["ok"] });
 }
 
 export async function analyzeMealGemini(key: string, dataUrl: string, hint?: string): Promise<MealAnalysis> {
