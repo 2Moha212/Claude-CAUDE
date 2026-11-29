@@ -11,6 +11,7 @@ const K = {
   preferred: "pdm-ai-provider",
   geminiModel: "pdm-gemini-model",
   geminiModels: "pdm-gemini-models",
+  geminiTransport: "pdm-gemini-transport",
 };
 
 function read(k: string) {
@@ -68,3 +69,11 @@ export function activeProvider(): { provider: AiProvider; key: string } | null {
 }
 
 export const maskKey = (k: string) => (k.length > 14 ? `${k.slice(0, 8)}…${k.slice(-4)}` : "••••");
+
+/** Façon de joindre Gemini qui a marché sur cet appareil (en-tête, paramètre d'URL, ou Vertex AI express). */
+export type GeminiTransport = "header" | "query" | "vertex";
+export const getGeminiTransport = (): GeminiTransport | null => {
+  const v = read(K.geminiTransport);
+  return v === "header" || v === "query" || v === "vertex" ? v : null;
+};
+export const setGeminiTransport = (t: GeminiTransport) => write(K.geminiTransport, t);
