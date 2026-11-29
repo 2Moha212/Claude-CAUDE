@@ -213,6 +213,12 @@ export async function chatMealGemini(key: string, message: string, ctx: ChatCont
   return { ...meal, reply };
 }
 
+/** Conversation en texte libre (coach) : historique user/model + consigne système. */
+export async function geminiChat(key: string, system: string, history: { role: "user" | "assistant"; text: string }[]): Promise<string> {
+  const contents = history.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
+  return generate(key, [], null, { contents, system });
+}
+
 /** Appel générique : texte (+ photo facultative) → JSON brut, avec le schéma Gemini fourni. */
 export async function geminiJSON(key: string, prompt: string, schema: object, photoDataUrl?: string): Promise<unknown> {
   const parts: object[] = [];
@@ -227,11 +233,14 @@ export async function geminiJSON(key: string, prompt: string, schema: object, ph
 }
 
 /** Appel generateContent avec relais entre modèles (saturation 5xx, quota 429, modèle disparu 404). Renvoie le texte JSON. */
-async function generate(key: string, parts: object[], schema: object): Promise<string> {
+async function generate(key: string, parts: object[], schema: object | null, opts: { contents?: object[]; system?: string } = {}): Promise<string> {
   const request = (withSchema: boolean) =>
     JSON.stringify({
-      contents: [{ role: "user", parts }],
-      generationConfig: { responseMimeType: "application/json", ...(withSchema ? { responseSchema: schema } : {}), temperature: 0.2 },
+      contents: opts.contents ?? [{ role: "user", parts }],
+      ...(opts.system ? { systemInstruction: { parts: [{ text: opts.system }] } } : {}),
+      generationConfig: schema
+        ? { responseMimeType: "application/json", ...(withSchema ? { responseSchema: schema } : {}), temperature: 0.2 }
+        : { temperature: 0.6 },
     });
 
   let models = getGeminiModels();
