@@ -7,11 +7,12 @@ import { ChevronLeft, ChevronRight, MapPin, Repeat, Trash2 } from "lucide-react"
 import { Empty, Loading, PageHeader } from "@/components/ui";
 import EventForm from "@/components/EventForm";
 import StartWorkout from "@/components/StartWorkout";
+import TimetableCard from "@/components/TimetableCard";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getEventsForDay, type EventWithTemplate } from "@/lib/data";
 import { addDays, DAY_SHORT, formatDayLong, isValidDay, isoDayOfWeek, nowTime, parseDay, startOfWeek, timeToMinutes, toDayString } from "@/lib/dates";
-import { eventStyle, EVENT_TYPES } from "@/lib/events";
+import { eventStyle, EVENT_TYPES, overlaps } from "@/lib/events";
 import { deleteEvent } from "@/lib/actions/planning";
 
 export default function PlanningPage() {
@@ -85,6 +86,8 @@ function Planning() {
         </Link>
       </div>
 
+      <TimetableCard />
+
       {view === "jour" ? (
         <DayView day={day} today={today} templates={templates} events={events[week.indexOf(day)] ?? []} />
       ) : (
@@ -145,6 +148,14 @@ function DayView({ day, today, templates, events }: { day: string; today: string
                     {e.dayOfWeek && <Repeat size={10} aria-label="Récurrent" />}
                   </p>
                   {e.notes && <p className="text-xs text-muted">{e.notes}</p>}
+                  {(e.type === "muscu" || e.type === "foot") &&
+                    events
+                      .filter((o) => (o.type === "cours" || o.type === "examen") && overlaps(o, e))
+                      .map((o) => (
+                        <p key={o.id} className="mt-1 text-xs font-medium text-warn">
+                          ⚠ En même temps que {o.type === "examen" ? "l'examen" : "le cours"} « {o.title} » ({o.startTime}–{o.endTime}) : décale ta séance.
+                        </p>
+                      ))}
                   <div className="mt-1.5 flex items-center gap-4">
                     {e.type === "muscu" && day === today && (
                       <StartWorkout templateId={e.templateId} name={e.template?.name ?? e.title} className="text-xs font-semibold text-accent">
@@ -197,7 +208,7 @@ function WeekView({ week, today, all }: { week: string[]; today: string; all: Ev
                   <span
                     key={e.id}
                     className="absolute inset-x-0.5 overflow-hidden rounded px-0.5 text-[8px] font-medium leading-tight text-black"
-                    style={{ top, height, background: st.color, opacity: e.type === "repas" ? 0.6 : 0.95 }}
+                    style={{ top, height, background: st.color, opacity: e.type === "repas" ? 0.45 : 0.95, zIndex: e.type === "repas" ? 0 : e.type === "examen" ? 2 : 1 }}
                     title={`${e.startTime}–${e.endTime} ${e.title}`}
                   >
                     {height > 18 ? e.title : ""}

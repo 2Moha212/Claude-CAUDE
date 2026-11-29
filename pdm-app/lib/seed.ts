@@ -5,6 +5,7 @@ import { FOOD_BY_KEY } from "./foods";
 import { addDays, isoDayOfWeek, startOfWeek, toDayString } from "./dates";
 import { e1rm, estimateKcal } from "./sport";
 import type { NewRow } from "./types";
+import { timetableRows } from "./timetable";
 
 let readyPromise: Promise<void> | null = null;
 
@@ -169,18 +170,6 @@ export async function seedDemo() {
   // ---------- Emploi du temps (récurrent chaque semaine) ----------
   type Ev = { title: string; type: string; dayOfWeek: number; startTime: string; endTime: string; location?: string; templateId?: number; notes?: string };
   const events: Ev[] = [
-    { title: "Comptabilité générale", type: "cours", dayOfWeek: 1, startTime: "08:30", endTime: "10:30", location: "Amphi B" },
-    { title: "Droit des contrats", type: "cours", dayOfWeek: 1, startTime: "10:45", endTime: "12:45", location: "Salle 204" },
-    { title: "Audit", type: "cours", dayOfWeek: 1, startTime: "14:00", endTime: "16:00", location: "Salle 112" },
-    { title: "Fiscalité", type: "cours", dayOfWeek: 2, startTime: "09:00", endTime: "12:00", location: "Amphi A" },
-    { title: "Contrôle de gestion", type: "cours", dayOfWeek: 2, startTime: "13:30", endTime: "15:30", location: "Salle 301" },
-    { title: "Comptabilité approfondie", type: "cours", dayOfWeek: 3, startTime: "08:30", endTime: "11:30", location: "Salle 204" },
-    { title: "Anglais des affaires", type: "cours", dayOfWeek: 3, startTime: "13:00", endTime: "14:30", location: "Salle 015" },
-    { title: "Audit — TD", type: "cours", dayOfWeek: 4, startTime: "08:30", endTime: "10:30", location: "Salle 112" },
-    { title: "Droit des sociétés", type: "cours", dayOfWeek: 4, startTime: "10:45", endTime: "12:45", location: "Amphi B" },
-    { title: "Consolidation", type: "cours", dayOfWeek: 4, startTime: "14:00", endTime: "17:00", location: "Salle 301" },
-    { title: "Fiscalité — TD", type: "cours", dayOfWeek: 5, startTime: "09:00", endTime: "11:00", location: "Salle 204" },
-    { title: "Contrôle de gestion — TD", type: "cours", dayOfWeek: 5, startTime: "11:15", endTime: "12:45", location: "Salle 301" },
     { title: "Muscu — Push", type: "muscu", dayOfWeek: 1, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: push },
     { title: "Muscu — Pull", type: "muscu", dayOfWeek: 2, startTime: "18:00", endTime: "19:15", location: "Salle de sport", templateId: pull },
     { title: "Foot en salle", type: "foot", dayOfWeek: 3, startTime: "20:00", endTime: "21:00", location: "Five du centre" },
@@ -202,6 +191,8 @@ export async function seedDemo() {
     "events",
     events.map((e) => ({ ...e, date: null, location: e.location ?? null, notes: e.notes ?? null, templateId: e.templateId ?? null })),
   );
+  // Vrai emploi du temps (cours et examens datés)
+  await addMany("events", timetableRows());
 
   // ---------- Historique de séances (3 semaines, progression réaliste) ----------
   const best = new Map<number, number>();

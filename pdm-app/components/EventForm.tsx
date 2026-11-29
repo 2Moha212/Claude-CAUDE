@@ -66,7 +66,7 @@ export default function EventForm({
       </div>
       {initial?.id && <input type="hidden" name="id" value={initial.id} />}
       <input name="title" required defaultValue={initial?.title} placeholder="Intitulé (ex : Fiscalité, Push, Déjeuner…)" className="input" />
-      <div className="grid grid-cols-5 gap-1">
+      <div className="grid grid-cols-3 gap-1">
         {Object.entries(EVENT_TYPES).map(([k, v]) => (
           <label key={k} className="cursor-pointer">
             <input type="radio" name="type" value={k} checked={type === k} onChange={() => setType(k)} className="peer sr-only" />

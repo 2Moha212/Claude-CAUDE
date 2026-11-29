@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Camera, ChevronRight, Dumbbell, Flame, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
+import { Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
 import { getBudget, getDaySummary, getEventsForDay, type EventWithTemplate } from "@/lib/data";
-import { addDays, formatDayLong, toDayString } from "@/lib/dates";
+import { addDays, daysBetween, formatDayLong, toDayString } from "@/lib/dates";
 import { euro, int } from "@/lib/format";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
@@ -30,7 +30,10 @@ async function load() {
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, 3)
     .map((s) => ({ ...s, exerciseName: exercises.find((e) => e.id === s.exerciseId)?.name ?? "?" }));
-  return { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs };
+  const nextExam = (await all("events"))
+    .filter((e) => e.type === "examen" && e.date && e.date >= today)
+    .sort((a, b) => (a.date! + a.startTime).localeCompare(b.date! + b.startTime))[0];
+  return { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam };
 }
 
 const lite = (e: EventWithTemplate) => ({ id: e.id, title: e.title, type: e.type, startTime: e.startTime, endTime: e.endTime, location: e.location });
@@ -55,7 +58,8 @@ export default function Home() {
 }
 
 function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
-  const { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs } = data;
+  const { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam } = data;
+  const examIn = nextExam?.date ? daysBetween(today, nextExam.date) : null;
   const { targets, eaten, left, burned, profile } = summary;
   const sessions = todayEvents.filter((e) => e.type === "muscu" || e.type === "foot");
   const b = budget.status;
@@ -63,6 +67,20 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
   return (
     <>
       <LiveBanner day={today} today={todayEvents.map(lite)} tomorrow={tomorrowEvents.map(lite)} />
+
+      {nextExam && examIn !== null && examIn <= 21 && (
+        <Link href={`/planning/?day=${nextExam.date}&view=jour`} className="card mt-3 flex items-center gap-3 border-danger/40 py-3">
+          <GraduationCap size={20} className="shrink-0 text-danger" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">Examen : {nextExam.title}</p>
+            <p className="truncate text-xs text-muted">
+              {formatDayLong(nextExam.date!)} · {nextExam.startTime}
+              {nextExam.location ? ` · ${nextExam.location}` : ""}
+            </p>
+          </div>
+          <span className="shrink-0 text-right text-sm font-bold text-danger">{examIn === 0 ? "auj." : examIn === 1 ? "demain" : `J-${examIn}`}</span>
+        </Link>
+      )}
 
       <Link href="/nutrition/" className="card mt-3 flex items-center gap-4">
         <Ring value={eaten.kcal} max={targets.kcal} size={112}>
