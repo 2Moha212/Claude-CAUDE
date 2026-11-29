@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, MapPin, Repeat, Trash2 } from "lucide-react"
 import { Empty, Loading, PageHeader } from "@/components/ui";
 import EventForm from "@/components/EventForm";
 import StartWorkout from "@/components/StartWorkout";
-import TimetableCard from "@/components/TimetableCard";
+import TimetableCard, { PlanTools } from "@/components/TimetableCard";
 import EventIcon from "@/components/EventIcon";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
@@ -98,6 +98,7 @@ function Planning() {
       <div className="mt-4">
         <EventForm defaultDay={day} defaultDow={isoDayOfWeek(day)} templates={templates} />
       </div>
+      <PlanTools />
       <div className="mt-3 flex flex-wrap gap-2">
         {Object.entries(EVENT_TYPES).map(([k, v]) => (
           <span key={k} className="flex items-center gap-1 text-[11px] text-muted">
@@ -237,7 +238,7 @@ function WeekView({ week, today, all }: { week: string[]; today: string; all: Ev
                     style={{ top, height, background: st.color, opacity: e.type === "repas" ? 0.45 : 0.95, zIndex: e.type === "repas" ? 0 : e.type === "examen" ? 2 : 1 }}
                     title={`${e.startTime}–${e.endTime} ${e.title}`}
                   >
-                    {height > 18 ? e.title : ""}
+                    {height > 18 ? e.title.replace(/^Révisions : /, "📖 ").replace(/^Trajet → /, "🚗 ") : ""}
                   </span>
                 );
               })}

@@ -4,6 +4,7 @@ import { all, get } from "./idb";
 import { computeTargets, remaining, sumTotals } from "./nutrition";
 import { budgetStatus } from "./budget";
 import { isoDayOfWeek } from "./dates";
+import { isMovableSport } from "./events";
 import type { Profile, ScheduleEvent, WorkoutTemplate } from "./types";
 
 export const DEFAULT_PROFILE: Profile = {
@@ -47,10 +48,12 @@ export type EventWithTemplate = ScheduleEvent & { template: WorkoutTemplate | nu
 
 /** Créneaux d'un jour donné : récurrents (jour de semaine) + ponctuels (date). */
 export async function getEventsForDay(day: string): Promise<EventWithTemplate[]> {
-  const [events, templates] = await Promise.all([all("events"), all("templates")]);
+  const [events, templates, profile] = await Promise.all([all("events"), all("templates"), getProfile()]);
   const dow = isoDayOfWeek(day);
+  // Jours couverts par le planning automatique : les séances récurrentes sont remplacées par leurs versions décalées.
+  const planned = !!profile.planFrom && !!profile.planTo && day >= profile.planFrom && day <= profile.planTo;
   return events
-    .filter((e) => (e.date === null && e.dayOfWeek === dow) || e.date === day)
+    .filter((e) => (e.date === null && e.dayOfWeek === dow && !(planned && isMovableSport(e))) || e.date === day)
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
     .map((e) => ({ ...e, template: templates.find((t) => t.id === e.templateId) ?? null }));
 }

@@ -1,7 +1,7 @@
-import { CalendarClock, Dumbbell, Goal, GraduationCap, PencilLine, Utensils } from "lucide-react";
+import { BookOpen, CalendarClock, Car, Dumbbell, Goal, GraduationCap, PencilLine, Utensils } from "lucide-react";
 import { eventStyle } from "@/lib/events";
 
-const ICONS = { cours: GraduationCap, examen: PencilLine, muscu: Dumbbell, foot: Goal, repas: Utensils, autre: CalendarClock } as const;
+const ICONS = { cours: GraduationCap, examen: PencilLine, muscu: Dumbbell, foot: Goal, repas: Utensils, revision: BookOpen, trajet: Car, autre: CalendarClock } as const;
 
 /** Pastille colorée + icône du type de créneau : reconnaissable sans lire. */
 export default function EventIcon({ type, size = 36 }: { type: string; size?: number }) {
