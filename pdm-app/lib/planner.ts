@@ -11,7 +11,7 @@ export const COMMUTE_MIN = 30; // trajet domicile ↔ école, aller comme retour
 export const GYM_COMMUTE_MIN = 30; // trajet domicile ↔ salle de sport, aller comme retour
 export const PLAN_SOURCE = "plan";
 /** À incrémenter quand les règles changent : l'app propose alors de recalculer le planning. */
-export const PLAN_VERSION = 2;
+export const PLAN_VERSION = 3;
 const DAY_START = 7 * 60;
 const DAY_END = 22 * 60 + 15; // rien ne finit après 22:15
 const BUFFER = 15; // douche, transition
@@ -24,6 +24,7 @@ const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const isSchool = (e: ScheduleEvent) => e.type === "cours" || e.type === "examen";
 const isRemote = (e: ScheduleEvent) => !!e.location && /^\s*à distance\s*$/i.test(e.location);
 /** Sortie à la salle de sport : muscu, ou créneau situé « Salle de sport ». */
+const isCardio = (e: ScheduleEvent) => e.type === "autre" && isMovableSport(e);
 const isGym = (g: ScheduleEvent[]) => g.some((e) => e.type === "muscu" || /salle de sport/i.test(e.location ?? ""));
 const free = (busy: Slot[], s: number, e: number, buffer = BUFFER) => busy.every((b) => e + buffer <= b.start || s >= b.end + buffer);
 
@@ -44,6 +45,7 @@ export interface PlanSummary {
   to: string;
   moved: number;
   postponed: number;
+  cardioMerged: number;
   skipped: { date: string; title: string }[];
   revisions: number;
   revisionMinutes: number;
@@ -76,8 +78,9 @@ export async function generatePlan(): Promise<PlanSummary | null> {
   const exams = dated.filter((e) => e.type === "examen").sort((a, b) => (a.date! + a.startTime).localeCompare(b.date! + b.startTime));
   const revisionCount = new Map<string, number>();
   const carry: { group: ScheduleEvent[]; from: string }[] = [];
+  const pendingCardio: { e: ScheduleEvent; from: string }[] = [];
 
-  const summary: PlanSummary = { from, to, moved: 0, postponed: 0, skipped: [], revisions: 0, revisionMinutes: 0, trips: 0 };
+  const summary: PlanSummary = { from, to, moved: 0, postponed: 0, cardioMerged: 0, skipped: [], revisions: 0, revisionMinutes: 0, trips: 0 };
   const rows: NewRow<"events">[] = [];
   const push = (r: Omit<NewRow<"events">, "source" | "dayOfWeek" | "templateId"> & { templateId?: number | null }) =>
     rows.push({ dayOfWeek: null, templateId: null, source: PLAN_SOURCE, ...r });
@@ -130,6 +133,7 @@ export async function generatePlan(): Promise<PlanSummary | null> {
       else groups.push([s]);
     }
     let muscuToday = false;
+    const notesFor = new Map<ScheduleEvent, string>();
     const placeGroup = (g: ScheduleEvent[], preferredStart: number, note?: string): boolean => {
       const dur = g.reduce((a, e) => a + timeToMinutes(e.endTime) - timeToMinutes(e.startTime), 0);
       const commute = isGym(g) ? GYM_COMMUTE_MIN : 0;
@@ -157,7 +161,7 @@ export async function generatePlan(): Promise<PlanSummary | null> {
           startTime: hm(t),
           endTime: hm(t + d),
           location: e.location,
-          notes: note ?? (moved ? `Décalée (d'habitude ${e.startTime})` : e.notes),
+          notes: notesFor.get(e) ?? note ?? (moved ? `Décalée (d'habitude ${e.startTime})` : e.notes),
           templateId: e.templateId,
         });
         if (e.type === "muscu") muscuToday = true;
@@ -170,18 +174,48 @@ export async function generatePlan(): Promise<PlanSummary | null> {
       return true;
     };
 
+    /** Muscu + cardio en attente dans la même sortie si possible, sinon muscu seule. */
+    const placeMuscu = (g: ScheduleEvent[], preferredStart: number, note?: string): boolean => {
+      const muscu = g.filter((e) => !isCardio(e));
+      const ownCardio = g.filter(isCardio);
+      const waiting = ownCardio.length === 0 ? pendingCardio[0] : undefined;
+      if (waiting) {
+        const label = new Date(waiting.from + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+        if (waiting.from !== day) notesFor.set(waiting.e, `Faite après la muscu (prévue seule le ${label})`);
+        if (placeGroup([...muscu, waiting.e], preferredStart, note)) {
+          pendingCardio.shift();
+          summary.cardioMerged++;
+          return true;
+        }
+        notesFor.delete(waiting.e);
+      }
+      if (placeGroup(g, preferredStart, note)) return true;
+      // Pas de place avec le cardio : on garde la muscu, le cardio attend la prochaine séance.
+      if (ownCardio.length && placeGroup(muscu, preferredStart, note)) {
+        pendingCardio.push(...ownCardio.map((e) => ({ e, from: day })));
+        return true;
+      }
+      return false;
+    };
+
+    // Cardio prévu seul à la salle (ex. marche du dimanche) : pas de trajet pour 20 min, il attend une séance de muscu.
+    for (const g of groups.filter((g) => isGym(g) && g.every(isCardio))) pendingCardio.push(...g.map((e) => ({ e, from: day })));
+
     for (const g of groups) {
-      if (placeGroup(g, timeToMinutes(g[0].startTime))) continue;
-      // Pas de place : la muscu est reportée (lendemain ou surlendemain), le reste (marche seule, foot) est sauté.
-      const main = g.find((e) => e.type === "muscu");
-      if (main) carry.push({ group: g.filter((e) => e.type === "muscu"), from: day });
-      else summary.skipped.push({ date: day, title: g[0].title });
+      if (isGym(g) && g.every(isCardio)) continue;
+      const hasMuscu = g.some((e) => e.type === "muscu");
+      if (hasMuscu ? placeMuscu(g, timeToMinutes(g[0].startTime)) : placeGroup(g, timeToMinutes(g[0].startTime))) continue;
+      // Pas de place : la muscu est reportée (lendemain ou surlendemain), son cardio attend, le reste (foot) est sauté.
+      if (hasMuscu) {
+        carry.push({ group: g.filter((e) => !isCardio(e)), from: day });
+        pendingCardio.push(...g.filter(isCardio).map((e) => ({ e, from: day })));
+      } else summary.skipped.push({ date: day, title: g[0].title });
     }
     // Séances reportées des jours précédents, s'il n'y a pas déjà de muscu aujourd'hui.
     for (const c of [...carry]) {
       if (c.from === day) continue;
       const label = new Date(c.from + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
-      if (!muscuToday && placeGroup(c.group, 18 * 60, `Reportée du ${label} (journée trop chargée)`)) {
+      if (!muscuToday && placeMuscu(c.group, 18 * 60, `Reportée du ${label} (journée trop chargée)`)) {
         carry.splice(carry.indexOf(c), 1);
         summary.postponed++;
       } else if (dayGap(c.from, day) >= 2) {
@@ -189,6 +223,8 @@ export async function generatePlan(): Promise<PlanSummary | null> {
         summary.skipped.push({ date: c.from, title: c.group[0].title });
       }
     }
+    // Cardio en attente depuis plus de 3 jours : abandonné (pas de trajet pour lui seul).
+    while (pendingCardio.length && dayGap(pendingCardio[0].from, day) >= 3) pendingCardio.shift();
 
     // 3. Révisions : partiels dans les 3 semaines à venir, en priorité le plus proche et le moins révisé.
     const mmdd = day.slice(5);
