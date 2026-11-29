@@ -129,12 +129,12 @@ function DayView({ day, today, templates, events }: { day: string; today: string
                 <span className="h-2.5 w-2.5 rounded-full bg-danger" /> maintenant · {now}
               </div>
             )}
-            {e.type === "repas" ? (
+            {e.type === "repas" || e.type === "trajet" ? (
               // Rappels repas : ligne discrète pour laisser ressortir cours, examens et sport.
               <div className="relative flex items-center gap-2 rounded-xl px-2 py-1.5 text-xs" style={{ background: `${st.color}14` }}>
                 <span className="absolute -left-[21px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-bg" style={{ background: st.color }} />
-                <EventIcon type="repas" size={24} />
-                <span className="w-10 tabular-nums text-muted">{e.startTime}</span>
+                <EventIcon type={e.type} size={24} />
+                <span className="tabular-nums text-muted">{e.type === "trajet" ? `${e.startTime}–${e.endTime}` : e.startTime}</span>
                 <span className="min-w-0 flex-1 truncate">
                   {e.title}
                   {e.notes ? <span className="text-muted"> · {e.notes}</span> : null}
