@@ -8,7 +8,10 @@ import { isMovableSport } from "./events";
 // Organise automatiquement les séances de sport et les révisions autour de l'emploi du temps (cours + examens datés).
 
 export const COMMUTE_MIN = 30; // trajet domicile ↔ école, aller comme retour
+export const GYM_COMMUTE_MIN = 30; // trajet domicile ↔ salle de sport, aller comme retour
 export const PLAN_SOURCE = "plan";
+/** À incrémenter quand les règles changent : l'app propose alors de recalculer le planning. */
+export const PLAN_VERSION = 2;
 const DAY_START = 7 * 60;
 const DAY_END = 22 * 60 + 15; // rien ne finit après 22:15
 const BUFFER = 15; // douche, transition
@@ -20,6 +23,8 @@ type Slot = { start: number; end: number };
 const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const isSchool = (e: ScheduleEvent) => e.type === "cours" || e.type === "examen";
 const isRemote = (e: ScheduleEvent) => !!e.location && /^\s*à distance\s*$/i.test(e.location);
+/** Sortie à la salle de sport : muscu, ou créneau situé « Salle de sport ». */
+const isGym = (g: ScheduleEvent[]) => g.some((e) => e.type === "muscu" || /salle de sport/i.test(e.location ?? ""));
 const free = (busy: Slot[], s: number, e: number, buffer = BUFFER) => busy.every((b) => e + buffer <= b.start || s >= b.end + buffer);
 
 /** Créneau libre le plus proche de l'heure souhaitée (pas de 15 min). */
@@ -38,6 +43,7 @@ export interface PlanSummary {
   from: string;
   to: string;
   moved: number;
+  postponed: number;
   skipped: { date: string; title: string }[];
   revisions: number;
   revisionMinutes: number;
@@ -69,8 +75,9 @@ export async function generatePlan(): Promise<PlanSummary | null> {
   const meals = events.filter((e) => e.date === null && e.type === "repas");
   const exams = dated.filter((e) => e.type === "examen").sort((a, b) => (a.date! + a.startTime).localeCompare(b.date! + b.startTime));
   const revisionCount = new Map<string, number>();
+  const carry: { group: ScheduleEvent[]; from: string }[] = [];
 
-  const summary: PlanSummary = { from, to, moved: 0, skipped: [], revisions: 0, revisionMinutes: 0, trips: 0 };
+  const summary: PlanSummary = { from, to, moved: 0, postponed: 0, skipped: [], revisions: 0, revisionMinutes: 0, trips: 0 };
   const rows: NewRow<"events">[] = [];
   const push = (r: Omit<NewRow<"events">, "source" | "dayOfWeek" | "templateId"> & { templateId?: number | null }) =>
     rows.push({ dayOfWeek: null, templateId: null, source: PLAN_SOURCE, ...r });
@@ -112,41 +119,75 @@ export async function generatePlan(): Promise<PlanSummary | null> {
     // Jour d'examen : pas de sport avant la fin de l'épreuve (+ retour).
     const lastExamEnd = Math.max(0, ...school.filter((e) => e.type === "examen").map((e) => timeToMinutes(e.endTime) + (isRemote(e) ? 0 : COMMUTE_MIN)));
 
-    // 2. Sport : mêmes séances que d'habitude, décalées si besoin.
-    const sport = pattern.filter((e) => e.dayOfWeek === dow).sort((a, b) => a.startTime.localeCompare(b.startTime));
-    let prev: { src: ScheduleEvent; end: number } | null = null;
-    for (const s of sport) {
-      const start = timeToMinutes(s.startTime);
-      const duration = timeToMinutes(s.endTime) - start;
-      const earliest = Math.max(DAY_START, lastExamEnd, day === today ? nowMin : 0);
-      let placed: number | null = null;
-      // Foot : horaire fixe (avec les potes) si possible ; marche collée à la séance précédente.
-      if (prev && timeToMinutes(prev.src.endTime) === start && prev.end + duration <= DAY_END && free(busy, prev.end, prev.end + duration, 0)) placed = prev.end;
-      else if (prev && timeToMinutes(prev.src.endTime) === start) placed = null; // la marche suit la séance, sinon on la saute
-      else if (s.type === "foot" && start >= earliest && free(busy.filter((b) => !mealSlots.includes(b)), start, start + duration)) placed = start;
-      else placed = findSlot(busy, duration, start, earliest);
-      if (placed === null && prev && timeToMinutes(prev.src.endTime) === start) {
-        prev = null;
-        continue; // marche non casée : pas grave, pas signalée
+    // 2. Sport : mêmes séances que d'habitude, regroupées par sortie (ex. muscu + marche à la salle),
+    //    avec le trajet maison ↔ salle, décalées sur le créneau libre le plus proche.
+    const earliest = Math.max(DAY_START, lastExamEnd, day === today ? nowMin : 0);
+    const groups: ScheduleEvent[][] = [];
+    for (const s of pattern.filter((e) => e.dayOfWeek === dow).sort((a, b) => a.startTime.localeCompare(b.startTime))) {
+      const g = groups.at(-1);
+      const last = g?.at(-1);
+      if (g && last && last.endTime === s.startTime && (last.location ?? "") === (s.location ?? "")) g.push(s);
+      else groups.push([s]);
+    }
+    let muscuToday = false;
+    const placeGroup = (g: ScheduleEvent[], preferredStart: number, note?: string): boolean => {
+      const dur = g.reduce((a, e) => a + timeToMinutes(e.endTime) - timeToMinutes(e.startTime), 0);
+      const commute = isGym(g) ? GYM_COMMUTE_MIN : 0;
+      const total = commute + dur + commute;
+      let at: number | null = null;
+      // Foot seul : horaire fixe (avec les potes) si libre, repas mis à part.
+      if (g.length === 1 && g[0].type === "foot" && preferredStart >= earliest && free(busy.filter((b) => !mealSlots.includes(b)), preferredStart, preferredStart + dur)) at = preferredStart;
+      else at = findSlot(busy, total, preferredStart - commute, earliest);
+      if (at === null) return false;
+      busy.push({ start: at, end: at + total });
+      let t = at;
+      if (commute) {
+        push({ title: "Trajet → salle", type: "trajet", date: day, startTime: hm(t), endTime: hm(t + commute), location: null, notes: null });
+        t += commute;
+        summary.trips++;
       }
-      if (placed === null) {
-        summary.skipped.push({ date: day, title: s.title });
-        prev = null;
-        continue;
+      for (const e of g) {
+        const d = timeToMinutes(e.endTime) - timeToMinutes(e.startTime);
+        const moved = t !== timeToMinutes(e.startTime);
+        if (moved) summary.moved++;
+        push({
+          title: e.title,
+          type: e.type,
+          date: day,
+          startTime: hm(t),
+          endTime: hm(t + d),
+          location: e.location,
+          notes: note ?? (moved ? `Décalée (d'habitude ${e.startTime})` : e.notes),
+          templateId: e.templateId,
+        });
+        if (e.type === "muscu") muscuToday = true;
+        t += d;
       }
-      if (placed !== start) summary.moved++;
-      busy.push({ start: placed, end: placed + duration });
-      push({
-        title: s.title,
-        type: s.type,
-        date: day,
-        startTime: hm(placed),
-        endTime: hm(placed + duration),
-        location: s.location,
-        notes: placed !== start ? `Décalée (d'habitude ${s.startTime})` : s.notes,
-        templateId: s.templateId,
-      });
-      prev = { src: s, end: placed + duration };
+      if (commute) {
+        push({ title: "Trajet → maison", type: "trajet", date: day, startTime: hm(t), endTime: hm(t + commute), location: null, notes: null });
+        summary.trips++;
+      }
+      return true;
+    };
+
+    for (const g of groups) {
+      if (placeGroup(g, timeToMinutes(g[0].startTime))) continue;
+      // Pas de place : la muscu est reportée (lendemain ou surlendemain), le reste (marche seule, foot) est sauté.
+      const main = g.find((e) => e.type === "muscu");
+      if (main) carry.push({ group: g.filter((e) => e.type === "muscu"), from: day });
+      else summary.skipped.push({ date: day, title: g[0].title });
+    }
+    // Séances reportées des jours précédents, s'il n'y a pas déjà de muscu aujourd'hui.
+    for (const c of [...carry]) {
+      if (c.from === day) continue;
+      const label = new Date(c.from + "T12:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+      if (!muscuToday && placeGroup(c.group, 18 * 60, `Reportée du ${label} (journée trop chargée)`)) {
+        carry.splice(carry.indexOf(c), 1);
+        summary.postponed++;
+      } else if (dayGap(c.from, day) >= 2) {
+        carry.splice(carry.indexOf(c), 1);
+        summary.skipped.push({ date: c.from, title: c.group[0].title });
+      }
     }
 
     // 3. Révisions : partiels dans les 3 semaines à venir, en priorité le plus proche et le moins révisé.
@@ -185,7 +226,7 @@ export async function generatePlan(): Promise<PlanSummary | null> {
 
   for (const r of rows) await add("events", r);
   const profile = await get("profile", 1);
-  if (profile) await put("profile", { ...profile, planFrom: from, planTo: to, planBuiltFor: dated.find((e) => e.source)?.source ?? null });
+  if (profile) await put("profile", { ...profile, planFrom: from, planTo: to, planBuiltFor: `${dated.find((e) => e.source)?.source ?? "manuel"}#${PLAN_VERSION}` });
   notify();
   return summary;
 }
