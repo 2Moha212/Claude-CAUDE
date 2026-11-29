@@ -192,7 +192,7 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
       )}
 
       {error && (
-        <div className="space-y-2 rounded-xl bg-danger/10 p-3 text-sm text-danger">
+        <div className="space-y-2 rounded-xl bg-danger/10 p-3 text-sm text-danger break-words [overflow-wrap:anywhere]">
           <p>{error}</p>
           {lastFile.current && !loading && (
             <button className="btn-ghost w-full py-2 text-text" onClick={() => onFile(lastFile.current ?? undefined)}>

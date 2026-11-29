@@ -241,7 +241,7 @@ function BotMessage({ m, date, onPatch }: { m: Msg; date: string; onPatch: (p: P
   const setGrams = (idx: number, grams: number) => onPatch({ items: items.map((it, i) => (i === idx ? { ...it, grams } : it)) });
 
   return (
-    <div className="max-w-[95%] space-y-2 rounded-2xl rounded-bl-md bg-surface-2 p-3 text-sm">
+    <div className="max-w-[95%] space-y-2 rounded-2xl rounded-bl-md bg-surface-2 p-3 text-sm [overflow-wrap:anywhere]">
       <p>{m.text}</p>
       {items.length > 0 && (
         <>

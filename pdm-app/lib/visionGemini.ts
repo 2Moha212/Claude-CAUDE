@@ -59,6 +59,7 @@ function endpoint(t: GeminiTransport, key: string, path: string): { url: string;
 function transportsFor(key: string): GeminiTransport[] {
   const order: GeminiTransport[] = key.startsWith("AQ.") ? ["header", "query", "vertex"] : ["header", "query"];
   const saved = getGeminiTransport();
+  // (une ancienne mémorisation « vertex » est remise en dernier si l'API Gemini répond)
   return saved && order.includes(saved) ? [saved, ...order.filter((t) => t !== saved)] : order;
 }
 
@@ -80,24 +81,30 @@ async function once(t: GeminiTransport, key: string, path: string, init?: Reques
  * Appel à Gemini en essayant plusieurs façons de le joindre (certains navigateurs ou types de clés n'en acceptent
  * qu'une) ; la première qui répond est retenue pour les fois suivantes.
  */
+/** Vertex AI non activé sur le projet de la clé : cette voie est inutilisable, ce n'est pas la vraie erreur. */
+const vertexDisabled = (body: GeminiError) => /has not been used|is disabled|SERVICE_DISABLED|Agent Platform API|aiplatform/i.test(`${body.error?.message ?? ""} ${body.error?.details?.map((d) => d.reason).join(" ") ?? ""}`);
+
 async function call(key: string, path: string, init?: RequestInit) {
-  let firstHttp: { res: Response; body: GeminiError & Record<string, unknown>; t: GeminiTransport } | null = null;
+  const failures: { res: Response; body: GeminiError & Record<string, unknown>; t: GeminiTransport }[] = [];
   let netError = "";
   for (const t of transportsFor(key)) {
     try {
       const r = await once(t, key, path, init);
       if (!r) continue;
-      if (r.res.ok || (r.res.status !== 401 && r.res.status !== 403 && r.res.status !== 404 && r.res.status !== 400)) {
+      if (t === "vertex" && !r.res.ok && vertexDisabled(r.body)) continue; // voie Vertex non activée : on l'ignore
+      if (r.res.ok || ![400, 401, 403, 404].includes(r.res.status)) {
         setGeminiTransport(t);
         return r;
       }
-      if (!firstHttp) firstHttp = { ...r, t };
+      failures.push({ ...r, t });
     } catch (e) {
       const name = e instanceof Error ? e.name : "";
       netError = name === "AbortError" ? "délai dépassé" : e instanceof Error ? e.message : String(e);
     }
   }
-  if (firstHttp) return firstHttp;
+  // On renvoie de préférence la réponse de l'API Gemini (la vraie erreur), pas celle de Vertex.
+  const best = failures.find((f) => f.t !== "vertex") ?? failures[0];
+  if (best) return best;
   throw new VisionError(`Impossible de joindre Gemini (${netError || "réseau"}). Lance « Diagnostic » dans Profil → Analyse photo et envoie-moi le résultat.`);
 }
 
@@ -128,11 +135,13 @@ export async function diagnoseGemini(key: string): Promise<string[]> {
 function toError(status: number, body: GeminiError): VisionError {
   const msg = body.error?.message ?? "";
   const reason = body.error?.details?.map((d) => d.reason).join(" ") ?? "";
-  if (/API_KEY_INVALID|API key not valid/i.test(msg + reason)) return new VisionError("Clé Gemini refusée : vérifie-la dans Profil → Analyse photo.");
+  if (/API_KEY_INVALID|API key not valid/i.test(msg + reason)) return new VisionError("Clé Gemini refusée. Crée une clé sur aistudio.google.com (bouton « Get API key ») et colle-la dans Profil → Analyse photo.");
   if (status === 429) return new VisionError("Quota gratuit Gemini atteint pour le moment (limite par minute ou par jour). Réessaie un peu plus tard.");
-  if (status === 403) return new VisionError(`Accès refusé par Gemini : ${msg || "clé ou pays non autorisé"}.`);
+  if (status === 403 && /has not been used|is disabled|SERVICE_DISABLED/i.test(msg + reason))
+    return new VisionError("Cette clé appartient à un projet Google Cloud où l'API n'est pas activée. Crée plutôt une clé sur aistudio.google.com (rubrique « Get API key ») et colle-la dans Profil → Analyse photo.");
+  if (status === 403) return new VisionError(`Accès refusé par Gemini : ${msg.slice(0, 200) || "clé ou pays non autorisé"}.`);
   if (status >= 500) return new VisionError("Gemini est saturé en ce moment (tous les modèles gratuits essayés). Réessaie dans quelques minutes, ou ajoute ton repas avec « Ajout manuel ».");
-  return new VisionError(`Erreur Gemini (${status}) : ${msg || "requête refusée"}`);
+  return new VisionError(`Erreur Gemini (${status}) : ${msg.slice(0, 200) || "requête refusée"}`);
 }
 
 /**
