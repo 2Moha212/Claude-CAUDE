@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapPin, Radio, TimerReset } from "lucide-react";
+import { MapPin, Radio } from "lucide-react";
 import { eventStyle, type LiteEvent } from "@/lib/events";
 import { toDayString } from "@/lib/dates";
 import { notify } from "@/lib/idb";
+import EventIcon from "./EventIcon";
 
 function toSec(t: string) {
   const [h, m] = t.split(":").map(Number);
@@ -53,7 +54,10 @@ export default function LiveBanner({ day, today, tomorrow }: { day: string; toda
   const nextIsTomorrow = !upcoming[0] && !!tomorrow[0];
 
   return (
-    <section className="card relative overflow-hidden">
+    <section
+      className="card relative overflow-hidden"
+      style={current && current.type !== "repas" ? { background: `${eventStyle(current.type).color}1f`, borderColor: `${eventStyle(current.type).color}66` } : undefined}
+    >
       <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider">
         <span className="relative flex h-2.5 w-2.5">
           <span className={`absolute inline-flex h-full w-full rounded-full ${current ? "animate-ping bg-danger" : ""} opacity-75`} />
@@ -74,7 +78,7 @@ export default function LiveBanner({ day, today, tomorrow }: { day: string; toda
 
       {next && (
         <div className="mt-3 flex items-center gap-3 border-t border-line pt-3 text-sm">
-          <TimerReset size={18} className="shrink-0 text-muted" />
+          <EventIcon type={next.type} size={28} />
           <div className="min-w-0 flex-1">
             <p className="truncate">
               <span className="text-muted">Ensuite : </span>
@@ -85,7 +89,6 @@ export default function LiveBanner({ day, today, tomorrow }: { day: string; toda
               {next.location ? ` · ${next.location}` : ""}
             </p>
           </div>
-          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: eventStyle(next.type).color }} />
         </div>
       )}
     </section>
@@ -100,9 +103,13 @@ function CurrentBlock({ e, sec }: { e: LiteEvent; sec: number }) {
   return (
     <div>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className={`chip border-0 ${st.bg} ${st.text}`}>{st.label}</span>
-          <h2 className="mt-1.5 truncate text-lg font-bold">{e.title}</h2>
+        <div className="flex min-w-0 gap-3">
+          <EventIcon type={e.type} size={44} />
+          <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: st.color }}>
+            {st.label} en cours
+          </p>
+          <h2 className="truncate text-lg font-bold leading-tight">{e.title}</h2>
           <p className="flex items-center gap-1 text-xs text-muted">
             {e.startTime}–{e.endTime}
             {e.location && (
@@ -111,8 +118,9 @@ function CurrentBlock({ e, sec }: { e: LiteEvent; sec: number }) {
               </>
             )}
           </p>
+          </div>
         </div>
-        <div className="text-right">
+        <div className="shrink-0 text-right">
           <p className="text-[10px] uppercase tracking-wide text-muted">fin dans</p>
           <p className="text-2xl font-bold tabular-nums" style={{ color: st.color }}>
             {fmtCountdown(end - sec)}
