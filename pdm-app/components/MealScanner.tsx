@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, Loader2, Plus, RotateCcw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { MEAL_TYPES, guessMealType } from "@/lib/nutrition";
 import { addFoodEntries } from "@/lib/actions/nutrition";
-import { demoAnalysis } from "@/lib/demoScan";
+import { demoAnalysis, type ScanItem } from "@/lib/demoScan";
+import { getAiKey } from "@/lib/aiKey";
 import { MacroPills } from "./ui";
 
 interface Item {
@@ -31,7 +33,10 @@ async function compress(file: File): Promise<string> {
 let nextId = 1;
 
 export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft: number }) {
-  const provider = "demo";
+  const [apiKey, setApiKey] = useState<string | null>(null);
+  useEffect(() => setApiKey(getAiKey()), []);
+  const provider = apiKey ? "claude" : "demo";
+  const [hint, setHint] = useState("");
   const router = useRouter();
   const camRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -40,23 +45,34 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [notes, setNotes] = useState("");
-  const [usedProvider, setUsedProvider] = useState(provider);
+  const [usedProvider, setUsedProvider] = useState<string>("demo");
   const [meal, setMeal] = useState<string>(guessMealType());
   const [saving, startSave] = useTransition();
 
+  const lastFile = useRef<File | null>(null);
+
   async function onFile(file?: File) {
     if (!file) return;
+    lastFile.current = file;
     setError(null);
     setItems(null);
     setLoading(true);
     try {
       const dataUrl = await compress(file);
       setPreview(dataUrl);
-      // Version statique : pas de serveur ni de clé API, l'analyse se fait en mode démo dans le navigateur.
-      await new Promise((r) => setTimeout(r, 700));
-      const data = demoAnalysis(dataUrl);
-      setUsedProvider(data.provider);
+      let data: { items: ScanItem[]; notes: string };
+      if (apiKey) {
+        // Analyse réelle : le téléphone appelle directement l'API Claude avec la clé enregistrée dans Profil.
+        const { analyzeMeal } = await import("@/lib/vision");
+        data = await analyzeMeal(apiKey, dataUrl, hint);
+        setUsedProvider("Claude");
+      } else {
+        await new Promise((r) => setTimeout(r, 700));
+        data = demoAnalysis(dataUrl);
+        setUsedProvider("demo");
+      }
       setNotes(data.notes);
+      if (data.items.length === 0) setError(data.notes || "Aucun aliment reconnu sur la photo.");
       setItems(
         data.items.map((i) => {
           const g = Math.max(1, i.grams);
@@ -107,11 +123,26 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
 
   return (
     <div className="space-y-3">
-      {provider === "demo" && (
+      {provider === "demo" ? (
         <p className="flex items-start gap-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn">
           <TriangleAlert size={16} className="shrink-0" />
-          Mode démo : l&apos;app en ligne n&apos;a pas de serveur, la photo n&apos;est pas analysée. Une assiette type est proposée, à corriger avant de valider.
+          <span>
+            Mode démo : la photo n&apos;est pas analysée, une assiette type est proposée.{" "}
+            <Link href="/profil/#analyse-photo" className="font-semibold underline">
+              Activer l&apos;analyse réelle
+            </Link>{" "}
+            (clé Claude, environ 2 centimes par photo).
+          </span>
         </p>
+      ) : (
+        !items && (
+          <input
+            className="input text-sm"
+            value={hint}
+            onChange={(e) => setHint(e.target.value)}
+            placeholder="Précision facultative (ex. « 2 œufs, riz à part », « sans huile »)"
+          />
+        )
       )}
 
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
@@ -139,7 +170,7 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
           {loading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-sm">
               <Loader2 className="animate-spin" size={28} />
-              Analyse de l&apos;assiette…
+              {provider === "claude" ? "Claude analyse ton assiette… (10 à 30 s)" : "Analyse de l'assiette…"}
             </div>
           )}
           <button
@@ -156,7 +187,16 @@ export default function MealScanner({ date, kcalLeft }: { date: string; kcalLeft
         </div>
       )}
 
-      {error && <p className="rounded-xl bg-danger/10 p-3 text-sm text-danger">{error}</p>}
+      {error && (
+        <div className="space-y-2 rounded-xl bg-danger/10 p-3 text-sm text-danger">
+          <p>{error}</p>
+          {lastFile.current && !loading && (
+            <button className="btn-ghost w-full py-2 text-text" onClick={() => onFile(lastFile.current ?? undefined)}>
+              <RotateCcw size={14} /> Réessayer
+            </button>
+          )}
+        </div>
+      )}
 
       {items && (
         <>

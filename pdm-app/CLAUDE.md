@@ -24,7 +24,7 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 - Paramètres dans la query string : `/sport/seance/?id=12`, `/nutrition/?date=YYYY-MM-DD`, `/frigo/?tab=idees`, `/planning/?day=…&view=semaine`. Toute page qui lit `useSearchParams()` est enveloppée dans `<Suspense>`.
 - Liens internes avec slash final (`/frigo/`). `next/link` et le routeur ajoutent le basePath ; pour une URL brute (icône, sw.js) utiliser `asset()` de `lib/basePath.ts`.
 - Rendu : le HTML pré-généré n'affiche que des squelettes (`<Loading/>`) ; les données (et la date du jour) ne sont lues qu'au montage côté navigateur → pas d'écart d'hydratation.
-- Scanner photo : **mode démo uniquement** (`lib/demoScan.ts`), la photo n'est envoyée nulle part.
+- Scanner photo : sans clé → mode démo (`lib/demoScan.ts`). Avec la clé Anthropic de l'utilisateur (Profil → Analyse photo, `lib/aiKey.ts`, stockée dans `localStorage` de l'appareil uniquement, jamais dans le code ni les sauvegardes) → `lib/vision.ts` appelle Claude **depuis le navigateur** (`@anthropic-ai/sdk` avec `dangerouslyAllowBrowser`, `claude-opus-5-5`, sortie structurée zod, `fallbacks: "default"`). Module chargé en import dynamique.
 
 ## Architecture
 

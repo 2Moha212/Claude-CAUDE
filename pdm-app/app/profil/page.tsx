@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Download, RotateCcw, TrendingUp, Upload } from "lucide-react";
 import { Loading, PageHeader } from "@/components/ui";
 import ProfileForm from "@/components/ProfileForm";
+import AiKeyCard from "@/components/AiKeyCard";
 import { getProfile } from "@/lib/data";
 import { all } from "@/lib/idb";
 import { daysBetween, formatDayShort } from "@/lib/dates";
@@ -28,6 +29,7 @@ export default function ProfilPage() {
           <WeightCard logs={data.logs} />
           {/* key : réinitialise le formulaire après un import ou une remise à zéro */}
           <ProfileForm key={JSON.stringify(data.profile)} profile={data.profile} />
+          <AiKeyCard />
           <DataCard />
         </>
       )}
