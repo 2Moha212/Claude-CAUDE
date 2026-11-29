@@ -46,7 +46,8 @@ lib/
   actions/*.ts          écritures (nutrition, pantry, sport, planning) → notify()
   data.ts               lectures partagées : profil, bilan du jour, budget, créneaux d'un jour
   types.ts              types des tables
-  nutrition.ts foods.ts recipes.ts mealgen.ts budget.ts sport.ts progress.ts events.ts dates.ts format.ts
+  foods.ts / foodsExtra.ts  base d'aliments (~270 : bruts, plats, fast-food, snacks, boissons ; macros / 100 g, poids par pièce, prix moyen)
+  nutrition.ts recipes.ts mealgen.ts budget.ts sport.ts progress.ts events.ts dates.ts format.ts
 public/                 manifest.webmanifest, sw.js, icons/
 scripts/assemble-site.sh
 ```

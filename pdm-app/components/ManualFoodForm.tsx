@@ -20,7 +20,17 @@ export default function ManualFoodForm({ date }: { date: string }) {
   const [custom, setCustom] = useState({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
   const [pending, start] = useTransition();
 
-  const results = useMemo(() => (q.length < 1 ? FOODS.slice(0, 8) : FOODS.filter((f) => norm(f.name).includes(norm(q))).slice(0, 8)), [q]);
+  // Tous les mots tapés doivent apparaître (ordre et accents indifférents) ; les noms qui commencent par la recherche d'abord.
+  const results = useMemo(() => {
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return FOODS.slice(0, 12);
+    return FOODS.filter((f) => {
+      const n = norm(`${f.name} ${f.key.replace(/_/g, " ")}`);
+      return words.every((w) => n.includes(w));
+    })
+      .sort((a, b) => Number(norm(b.name).startsWith(words[0])) - Number(norm(a.name).startsWith(words[0])) || a.name.length - b.name.length)
+      .slice(0, 40);
+  }, [q]);
 
   const macros = food
     ? { kcal: (food.kcal * grams) / 100, protein: (food.protein * grams) / 100, carbs: (food.carbs * grams) / 100, fat: (food.fat * grams) / 100 }
@@ -69,9 +79,9 @@ export default function ManualFoodForm({ date }: { date: string }) {
         <>
           <div className="relative">
             <Search size={16} className="absolute left-3 top-3.5 text-muted" />
-            <input className="input pl-9" placeholder="Rechercher (poulet, riz, skyr…)" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+            <input className="input pl-9" placeholder={`Rechercher parmi ${FOODS.length} aliments (pancake, kebab, skyr…)`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
           </div>
-          <ul className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+          <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {results.map((f) => (
               <li key={f.key}>
                 <button
@@ -82,7 +92,9 @@ export default function ManualFoodForm({ date }: { date: string }) {
                   }}
                 >
                   <span>{f.name}</span>
-                  <span className="text-xs text-muted">{f.kcal} kcal/100 g</span>
+                  <span className="shrink-0 pl-2 text-xs text-muted">
+                    {f.gramsPerUnit ? `${Math.round((f.kcal * f.gramsPerUnit) / 100)} kcal / pièce` : `${f.kcal} kcal/100 ${f.unit === "ml" ? "ml" : "g"}`}
+                  </span>
                 </button>
               </li>
             ))}
@@ -111,8 +123,24 @@ export default function ManualFoodForm({ date }: { date: string }) {
               changer
             </button>
           </div>
+          {food.gramsPerUnit && (
+            <div>
+              <label className="label">Nombre (1 pièce ≈ {food.gramsPerUnit} g)</label>
+              <div className="flex gap-1.5">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <button
+                    key={n}
+                    className={`chip flex-1 justify-center py-1.5 ${grams === n * food.gramsPerUnit! ? "border-accent text-accent" : ""}`}
+                    onClick={() => setGrams(n * food.gramsPerUnit!)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div>
-            <label className="label">Quantité (g)</label>
+            <label className="label">Quantité ({food.unit === "ml" ? "ml" : "g"})</label>
             <div className="flex items-center gap-2">
               {[-50, -10].map((d) => (
                 <button key={d} className="btn-icon" onClick={() => setGrams(Math.max(0, grams + d))}>
