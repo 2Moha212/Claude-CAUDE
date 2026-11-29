@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ChevronRight, Flame, Play, Trash2, TrendingDown, TrendingUp, Trophy, Minus } from "lucide-react";
 import { Empty, Loading, PageHeader, Tabs } from "@/components/ui";
 import StartWorkout from "@/components/StartWorkout";
+import SleepSection from "@/components/SleepSection";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getProfile } from "@/lib/data";
@@ -23,19 +24,21 @@ export default function SportPage() {
 }
 
 function Sport() {
-  const tab = useSearchParams().get("tab") === "cardio" ? "cardio" : "muscu";
+  const t = useSearchParams().get("tab");
+  const tab = t === "cardio" || t === "sommeil" ? t : "muscu";
   return (
     <>
-      <PageHeader title="Sport" subtitle="Musculation, cardio et foot" />
+      <PageHeader title="Sport" subtitle="Musculation, cardio, foot et récupération" />
       <Tabs
         base="/sport/"
         current={tab}
         tabs={[
           { key: "muscu", label: "Musculation" },
           { key: "cardio", label: "Cardio & Foot" },
+          { key: "sommeil", label: "Sommeil" },
         ]}
       />
-      {tab === "muscu" ? <Muscu /> : <Cardio />}
+      {tab === "muscu" ? <Muscu /> : tab === "cardio" ? <Cardio /> : <SleepSection />}
     </>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
+import SleepCard from "@/components/SleepCard";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
 import { getBudget, getDaySummary, getEventsForDay, type EventWithTemplate } from "@/lib/data";
@@ -101,6 +102,8 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         </div>
         <ChevronRight size={18} className="text-muted" />
       </Link>
+
+      <SleepCard />
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="card">

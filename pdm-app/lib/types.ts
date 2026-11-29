@@ -18,6 +18,10 @@ export interface Profile {
   planFrom?: string | null;
   planTo?: string | null;
   planBuiltFor?: string | null;
+  // Sommeil
+  sleepTargetH?: number; // objectif d'heures de sommeil (défaut 8)
+  alarmWeek?: string | null; // heure de l'alarme du lundi au vendredi (HH:MM)
+  alarmWeekend?: string | null; // samedi et dimanche
 }
 
 export interface WeightLog {
@@ -153,6 +157,16 @@ export interface Todo {
   notifiedAt?: number | null;
 }
 
+export interface SleepLog {
+  id: number;
+  date: string; // jour du réveil (YYYY-MM-DD)
+  bedAt: string; // "YYYY-MM-DDTHH:MM" heure locale du coucher
+  wakeAt: string; // "YYYY-MM-DDTHH:MM" heure locale du réveil
+  quality: number | null; // 1 à 5
+  source: string; // bouton | estimé | manuel
+  note: string | null;
+}
+
 export interface Tables {
   profile: Profile;
   weightLogs: WeightLog;
@@ -168,6 +182,7 @@ export interface Tables {
   events: ScheduleEvent;
   shopping: ShoppingItem;
   todos: Todo;
+  sleep: SleepLog;
 }
 
 export type TableName = keyof Tables;

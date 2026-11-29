@@ -70,6 +70,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
 | `shopping` | liste de courses | name, quantity (texte), foodKey, done |
 | `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
+| `sleep` | nuits | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel) |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
@@ -104,3 +105,11 @@ Modifier `TIMETABLE` dans `lib/timetable.ts` **et changer `TIMETABLE_SOURCE`** (
 - **Idées repas** : `AiRecipes` (3 recettes IA depuis le stock et le restant du jour) ; recettes avec ingrédients manquants → bouton « ajouter à la liste de courses » ; produits bientôt finis → 🛒.
 - **To-do → Courses** : liste, cocher = dans le panier, « Terminer les courses » (montant du ticket) → articles dans le frigo (montant réparti au prorata des prix moyens) + dépense au budget (`finishShopping`).
 - **To-do → Rappels** : phrase libre lue par `parseReminder` (`lib/reminders.ts` : jours, « demain », dates, heures, « prévenir 1h avant », « la veille ») ; un rappel daté crée un créneau `type: "rdv"` dans le planning. Notifications : `ReminderWatcher` (layout) vérifie toutes les 30 s quand l'app est ouverte → `showNotification` du service worker + bandeau. **Alerte garantie app fermée** : export `.ics` avec `VALARM` (« Ajouter à mon calendrier »). Pas de Web Push serveur (site statique).
+
+## Sommeil (`lib/sleep.ts`, Sport → Sommeil, carte sur l'accueil)
+
+iOS ne donne accès ni à l'écran verrouillé ni aux alarmes : le suivi combine
+- boutons « Je vais dormir » / « Je suis réveillé » (`pdm-sleep-started` en localStorage) ;
+- estimation : `SleepWatcher` (layout) note `pdm-last-hidden` quand l'app passe en arrière-plan ; à la réouverture, si la pause ≥ 3 h couvre la nuit (départ 20 h–5 h, retour 4 h–14 h) et qu'aucune nuit n'existe pour ce jour → proposition « dernière utilisation → alarme (profil `alarmWeek` / `alarmWeekend`) ou ouverture », à valider ;
+- conseil : réveil = min(alarme, premier créneau du lendemain − 45 min), coucher = réveil − objectif (`sleepTargetH`, 8 h par défaut) ;
+- stats 7 nuits (moyenne, dette, heures moyennes) et graphique 14 nuits. Base IndexedDB v3.
