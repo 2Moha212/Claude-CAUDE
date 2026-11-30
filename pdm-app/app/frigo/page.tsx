@@ -7,6 +7,8 @@ import { Empty, Loading, MacroPills, PageHeader, Tabs } from "@/components/ui";
 import CookButton from "@/components/CookButton";
 import ProductScanner from "@/components/ProductScanner";
 import AiRecipes from "@/components/AiRecipes";
+import BatchCooking from "@/components/BatchCooking";
+import ValueRanking from "@/components/ValueRanking";
 import { addManyShopping, addShopping } from "@/lib/actions/todo";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
@@ -151,11 +153,11 @@ function Stock() {
 function Ideas({ sp }: { sp: SP }) {
   const router = useRouter();
   const data = useData(async () => {
-    const [pantry, { left }] = await Promise.all([all("pantry"), getDaySummary(toDayString())]);
-    return { pantry, left };
+    const [pantry, { left, targets }] = await Promise.all([all("pantry"), getDaySummary(toDayString())]);
+    return { pantry, left, targets };
   }, []);
   if (!data) return <Loading />;
-  const { pantry, left } = data;
+  const { pantry, left, targets } = data;
   const maxCost = sp.maxCost ? Number(sp.maxCost) : undefined;
   const allowMissing = sp.missing === "1" ? 1 : 0;
   const meal = sp.meal && sp.meal in MEAL_TYPES ? sp.meal : undefined;
@@ -206,6 +208,7 @@ function Ideas({ sp }: { sp: SP }) {
         </form>
       </div>
 
+      <BatchCooking pantry={pantry} kcalTarget={targets.kcal} />
       <AiRecipes pantry={pantry} left={left} />
       {ideas.length === 0 && <Empty>Aucun repas faisable avec ces filtres. Élargis le coût ou inclus les repas avec 1 ingrédient manquant.</Empty>}
       {ideas.map((idea) => (
@@ -251,9 +254,9 @@ function Ideas({ sp }: { sp: SP }) {
 }
 
 function Budget() {
-  const data = useData(async () => ({ today: toDayString(), ...(await getBudget(toDayString())) }), []);
+  const data = useData(async () => ({ today: toDayString(), pantry: await all("pantry"), ...(await getBudget(toDayString())) }), []);
   if (!data) return <Loading />;
-  const { today, profile, expenses, status: b } = data;
+  const { today, profile, expenses, status: b, pantry } = data;
   const inPeriod = expenses.filter((e) => e.date >= b.start && e.date <= b.end);
   const older = expenses.filter((e) => e.date < b.start).slice(0, 10);
   const pct = Math.min(100, (b.spent / Math.max(1, b.budget)) * 100);
@@ -339,6 +342,7 @@ function Budget() {
         </div>
         <button className="btn-ghost w-full">Enregistrer</button>
       </form>
+      <ValueRanking pantry={pantry} />
     </div>
   );
 }

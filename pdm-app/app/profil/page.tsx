@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { Download, RotateCcw, TrendingUp, Upload } from "lucide-react";
 import { Loading, PageHeader } from "@/components/ui";
@@ -88,6 +89,9 @@ function WeightCard({ logs }: { logs: { id: number; date: string; weightKg: numb
         </div>
       )}
       <p className="mt-3 text-xs text-muted">{advice}</p>
+      <Link href="/progres/" className="mt-2 block text-xs font-semibold text-accent">
+        Tour de taille, photos et courbes → Progrès
+      </Link>
       <form action={logWeight} className="mt-3 flex gap-2">
         <input name="weightKg" type="number" step="0.1" inputMode="decimal" placeholder="Pesée du jour (kg)" className="input" />
         <button className="btn-primary shrink-0">Noter</button>
@@ -108,7 +112,7 @@ function DataCard() {
         </p>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <button className="btn-ghost" onClick={() => exportData().then(() => setMsg("Sauvegarde téléchargée."))}>
+        <button className="btn-ghost" onClick={() => exportData().then((r) => r !== "cancelled" && setMsg("Sauvegarde enregistrée (photos comprises)."))}>
           <Download size={16} /> Exporter
         </button>
         <button className="btn-ghost" onClick={() => fileRef.current?.click()}>

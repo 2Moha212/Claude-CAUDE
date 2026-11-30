@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeftRight, Bus, Footprints, Settings2 } from "lucide-react";
+import { ArrowLeftRight, Bell, Bus, Copy, Footprints, Settings2, Smartphone } from "lucide-react";
+import { busAlertOn, setBusAlert } from "@/components/BusWatcher";
+import { scriptableWidget } from "@/lib/widget";
+import { BASE } from "@/lib/basePath";
 import { Delay, minutesUntil, RefreshButton, useBuses } from "@/components/Bus";
 import { Loading, PageHeader } from "@/components/ui";
 import { busSettings, DEFAULT_BACK, DEFAULT_OUT, hm, lineStops, saveBusSettings, type BusRoute, type BusStop } from "@/lib/bus";
@@ -21,6 +24,8 @@ export default function BusPage() {
           <RouteCard title="Aller → KEDGE" route={s.out} walkMin={s.walkMin} which="busOut" fallback={DEFAULT_OUT} />
           <RouteCard title="Retour → maison" route={s.back} walkMin={0} which="busBack" fallback={DEFAULT_BACK} />
           <WalkSetting value={s.walkMin} />
+          <AlertSetting />
+          <WidgetCard out={s.out} back={s.back} />
           <p className="mt-4 px-1 text-[11px] leading-relaxed text-muted">
             Données ouvertes TBM / Bordeaux Métropole, rafraîchies toutes les 30 s. Le temps réel couvre environ les 2 prochaines heures : au-delà, rien
             n&apos;est encore annoncé. « théorique » = bus pas encore suivi en direct.
@@ -169,6 +174,86 @@ function WalkSetting({ value }: { value: number }) {
         ))}
       </select>
       <Bus size={16} className="text-muted" />
+    </div>
+  );
+}
+
+function AlertSetting() {
+  const [on, setOn] = useState(true);
+  const [perm, setPerm] = useState<string>("default");
+  useEffect(() => {
+    setOn(busAlertOn());
+    setPerm("Notification" in window ? Notification.permission : "unsupported");
+  }, []);
+  return (
+    <div className="card mt-3 space-y-2 text-sm">
+      <label className="flex items-center gap-3">
+        <Bell size={16} className="text-muted" />
+        <span className="flex-1">
+          <span className="block font-medium">Rappel « Pars maintenant »</span>
+          <span className="block text-xs text-muted">Avant tes trajets école / maison du planning, ~5 min avant de devoir partir (retards compris).</span>
+        </span>
+        <input
+          type="checkbox"
+          className="h-5 w-5 accent-[#a3e635]"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            setBusAlert(e.target.checked);
+          }}
+        />
+      </label>
+      {on && perm === "default" && (
+        <button className="btn-ghost w-full text-xs" onClick={() => Notification.requestPermission().then(setPerm)}>
+          Autoriser les notifications
+        </button>
+      )}
+      <p className="text-[11px] text-muted">
+        Marche quand l&apos;appli est ouverte ou utilisée récemment (iPhone : garde-la ouverte en arrière-plan le matin). Pas de serveur = pas d&apos;alerte appli fermée.
+      </p>
+    </div>
+  );
+}
+
+function WidgetCard({ out, back }: { out: BusRoute; back: BusRoute }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="card mt-3 space-y-2 text-sm">
+      <button className="flex w-full items-center gap-3 text-left" onClick={() => setOpen(!open)}>
+        <Smartphone size={16} className="text-muted" />
+        <span className="flex-1">
+          <span className="block font-medium">Widget bus sur l&apos;écran d&apos;accueil iPhone</span>
+          <span className="block text-xs text-muted">Prochains bus des deux sens sans ouvrir l&apos;appli</span>
+        </span>
+        <span className="text-xs text-accent">{open ? "Fermer" : "Installer"}</span>
+      </button>
+      {open && (
+        <>
+          <ol className="list-decimal space-y-1 pl-5 text-xs text-muted">
+            <li>
+              Installe l&apos;appli gratuite <b className="text-text">Scriptable</b> (App Store).
+            </li>
+            <li>Copie le script ci-dessous.</li>
+            <li>
+              Dans Scriptable : <b className="text-text">+</b> → colle → nomme-le « Bus 34 ».
+            </li>
+            <li>
+              Écran d&apos;accueil : appui long → <b className="text-text">+</b> → Scriptable → petit widget → touche-le → Script : « Bus 34 ».
+            </li>
+          </ol>
+          <button
+            className="btn-primary w-full"
+            onClick={async () => {
+              await navigator.clipboard.writeText(scriptableWidget(out, back, `${location.origin}${BASE}/`));
+              setCopied(true);
+            }}
+          >
+            <Copy size={16} /> {copied ? "Script copié ✅" : "Copier le script"}
+          </button>
+          <p className="text-[11px] text-muted">iOS rafraîchit les widgets toutes les ~5-15 min : pour la minute près, touche le widget (ouvre la page Bus).</p>
+        </>
+      )}
     </div>
   );
 }

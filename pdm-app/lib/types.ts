@@ -37,6 +37,26 @@ export interface WeightLog {
   id: number;
   date: string; // YYYY-MM-DD (unique)
   weightKg: number;
+  waistCm?: number | null; // tour de taille au nombril (facultatif)
+}
+
+/** Photo de progression (JPEG compressé en data URL, reste sur l'appareil). */
+export interface ProgressPhoto {
+  id: number;
+  date: string;
+  pose: "face" | "profil" | "dos";
+  dataUrl: string;
+  weightKg: number | null;
+}
+
+/** Session de révision (Pomodoro). */
+export interface StudyLog {
+  id: number;
+  date: string;
+  subject: string; // titre de l'examen / matière
+  minutes: number;
+  note: string | null; // ce qui a été révisé
+  createdAt: number;
 }
 
 export interface FoodEntry {
@@ -218,6 +238,8 @@ export interface Tables {
   sleep: SleepLog;
   water: WaterLog;
   checks: SessionCheck;
+  photos: ProgressPhoto;
+  study: StudyLog;
 }
 
 export type TableName = keyof Tables;

@@ -193,3 +193,22 @@ export async function playGym(p: Playlist) {
   const err = await control("play", { context_uri: `spotify:playlist:${p.id}` }).catch(() => "x");
   if (err) location.href = `https://open.spotify.com/playlist/${p.id}`;
 }
+
+/** Signal de fin de repos dans les écouteurs : baisse le son 2,5 s puis le remet (Premium ; échec silencieux). */
+export async function duckCue() {
+  if (!isConnected()) return;
+  try {
+    const res = await api("/me/player");
+    if (res.status !== 200) return;
+    const j = await res.json();
+    const v: number | undefined = j.device?.volume_percent;
+    if (!j.is_playing || v === undefined || v === null || j.device?.supports_volume === false) return;
+    const set = (p: number) => api(`/me/player/volume?volume_percent=${Math.round(p)}`, { method: "PUT" });
+    const r = await set(Math.max(5, v * 0.25));
+    if (!r.ok) return;
+    await new Promise((ok) => setTimeout(ok, 2500));
+    await set(v);
+  } catch {
+    /* rien */
+  }
+}

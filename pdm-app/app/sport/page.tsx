@@ -30,7 +30,15 @@ function Sport() {
   const tab = t === "cardio" || t === "sommeil" ? t : "muscu";
   return (
     <>
-      <PageHeader title="Sport" subtitle="Musculation, cardio, foot et récupération" />
+      <PageHeader
+        title="Sport"
+        subtitle="Musculation, cardio, foot et récupération"
+        action={
+          <Link href="/progres/?tab=muscu" className="chip border-accent/50 text-accent">
+            Bilan du mois
+          </Link>
+        }
+      />
       <Tabs
         base="/sport/"
         current={tab}

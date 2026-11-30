@@ -60,7 +60,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | Table | Contenu | Champs clés |
 |---|---|---|
 | `profile` (id = 1) | profil PDM + budget | sex, age, heightCm, weightKg, activity, surplus, proteinPerKg, fatPerKg, addExerciseCalories, budgetAmount, budgetPeriod |
-| `weightLogs` | pesées | date (une par jour), weightKg |
+| `weightLogs` | pesées | date (une par jour), weightKg, waistCm (facultatif) |
 | `foodEntries` | journal | date, time, mealType, name, grams, kcal, protein, carbs, fat, source (manuel/photo/recette) |
 | `pantry` | frigo / placards | name, foodKey → lib/foods, quantity, unit (g/ml/piece), gramsPerUnit, quantityBought, pricePaid, macros / 100 g |
 | `expenses` | tickets | date, amount, store, note |
@@ -73,6 +73,8 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `sleep` | nuits et siestes | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel), kind (`sieste`, absent = nuit) |
 | `water` | eau | date, time, ml |
 | `checks` | séances prévues faites / pas faites | date, eventId, title, type, status (fait / pas_fait), reason, activityId |
+| `photos` | photos de progression | date, pose (face / profil / dos), dataUrl (JPEG 900 px), weightKg |
+| `study` | sessions de révision | date, subject (titre de l'examen), minutes, note, createdAt |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
@@ -162,3 +164,30 @@ Flux SIRI-Lite open data de Bordeaux Métropole (`bdx.mecatran.com/utw/ws/siri/2
 OAuth Authorization Code + PKCE fait dans le navigateur (pas de secret) : l'utilisateur crée une appli sur developer.spotify.com, déclare la Redirect URI `https://2moha212.github.io/Claude-CAUDE/pdm-app/spotify/` et colle son Client ID (Profil → Spotify, `localStorage` `pdm-spotify-client`). Jetons (`pdm-spotify-tokens`) rafraîchis automatiquement. `/spotify/` = page de retour (échange du code) ; si iOS rouvre le retour dans Safari (stockage séparé, vérificateur absent), la page affiche le code à coller dans l'appli (« J'ai un code »).
 - `SpotifyCard` (accueil avec invitation à connecter, écran de séance) : `GET /me/player` toutes les 10 s quand l'app est visible (sinon dernier morceau de `recently-played`), pochette, titre, artiste, appareil, barre de progression ; précédent / pause / suivant (Premium requis : 403 → message).
 - Playlist muscu (`pdm-spotify-gym`, choisie parmi `/me/playlists`) : « Lancer » joue à distance (`PUT /me/player/play` + `context_uri`), sinon ouvre open.spotify.com.
+
+## Progrès (`app/progres/` ?tab=corps|photos|muscu, `lib/body.ts`, `lib/monthly.ts`) — base IndexedDB v6
+
+- **Corps** : poids + tour de taille du jour (`logBody`). `bodyTrend` : pente du poids par régression sur 28 jours (kg/mois), variation du tour de taille ramenée à 4 semaines. Verdict : taille ≥ +1 cm / 4 sem. (et poids < 1,2 kg/mois) → −150 kcal ; > 0,8 kg/mois → −100 ; < 0,15 → +100 ; sinon « propre ». Bouton « Appliquer » modifie `profile.surplus` (0-600), puis pas de nouvelle proposition pendant 14 jours (`pdm-surplus-adjusted`). Courbes 90 jours (points + moyenne 7 jours).
+- **Photos** : face / profil / dos, compressées (`compressPhoto`), comparaison avant / après à curseur, poids du moment.
+- **Muscu du mois** (`monthStats`) : séances, séries, volume vs mois précédent ; séries / semaine par muscle (cible 10-20, `groupOf` ou groupe saisi) ; progression du 1RM estimé vs avant le mois ; records ; conseils (muscles < 6 séries / sem., > 22, stagnation, fréquence) ; « Avis du coach » (askCoach avec le résumé).
+- Accueil (`WeeklyCards`) : « Check de la semaine » si aucun tour de taille depuis 7 jours ; « Sauvegarde tes données » si pas de sauvegarde depuis 7 jours.
+
+## Révisions (`app/revisions/` ?subject=, `lib/study.ts`, `StudyCard`)
+
+Pomodoro 25+5 ou 50+10, état en localStorage (`pdm-pomodoro`, heure de fin → survit aux changements de page). Fin du bloc : vibration + notification, « Qu'as-tu révisé ? » → `study`. Suivi par examen à venir (minutes / objectif 6 h, J-x, dernier sujet) et historique. Accès : bouton « ▶ Réviser » sur les blocs `revision` du Planning, carte sur l'accueil pendant un bloc (ou 30 min avant) et pendant un minuteur, action rapide.
+
+## Minuteur de repos (`components/RestTimer.tsx`)
+
+Barre fixe au-dessus du menu après chaque série : compte à rebours basé sur l'heure de fin, −15 s / +30 s / passer, durée par défaut 60/90/120/180 s (`pdm-rest`). Fin : vibration, notification si l'app est cachée, et « creux » de volume Spotify 2,5 s (`duckCue`, Premium, réglable `pdm-rest-duck`).
+
+## Rappel « Pars maintenant » et widget (`components/BusWatcher.tsx`, `lib/widget.ts`)
+
+`BusWatcher` (layout), toutes les 30 s : trajet école / maison du jour qui commence dans ≤ 45 min → bus conseillé en temps réel → notification + bandeau quand il faut partir dans ≤ 5 min (aller : départ − marche ; retour : départ − 3 min). Une fois par trajet (`pdm-bus-alerted`), désactivable dans la page Bus (`pdm-bus-alert`). App ouverte ou récente seulement. Page Bus → « Widget iPhone » : script Scriptable (`scriptableWidget`) qui lit TBM directement.
+
+## Frigo : batch cooking et rentabilité (`lib/batch.ts`)
+
+`planBatch` : 3 plats déj / dîner qui se réchauffent bien (protéine principale différente), N boîtes chacun, portion ≈ 30 % de l'objectif kcal ; tri : stock déjà présent, protéines / kcal, coût. Quantités totales, manquants → liste de courses, ordre de préparation. `valueRanking` : protéines (sources ≥ 20 % des kcal) ou kcal par euro, prix payé si connu (Frigo → Budget).
+
+## Sauvegarde
+
+`exportData()` : JSON de toutes les tables (photos comprises) ; sur mobile feuille de partage (« Enregistrer dans Fichiers » / iCloud), sinon téléchargement ; date en `pdm-last-backup`. `RegisterSW` demande `navigator.storage.persist()`.

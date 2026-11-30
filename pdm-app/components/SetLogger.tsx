@@ -1,5 +1,6 @@
 "use client";
 
+import RestTimer, { restDuration } from "./RestTimer";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { ArrowDown, ArrowUp, Check, ChevronsDown, Pencil, Minus, Plus, Save, Search, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
@@ -19,7 +20,6 @@ export interface PlanItem {
   done: { id: number; weightKg: number; reps: number; rpe: number | null; isPR: boolean; note: string | null }[];
 }
 
-const REST = 120;
 
 export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTemplate = false }: { workoutId: number; plan: PlanItem[]; exerciseNames: string[]; notes: string; hasTemplate?: boolean }) {
   const allNames = useMemo(() => [...new Set([...exerciseNames, ...EXERCISES.map((e) => e.name)])].sort((a, b) => a.localeCompare(b, "fr")), [exerciseNames]);
@@ -41,7 +41,7 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
   const [rpe, setRpe] = useState<number | null>(8);
   const [note, setNote] = useState("");
   const [toast, setToast] = useState<string | null>(null);
-  const [restLeft, setRestLeft] = useState<number | null>(null);
+  const [restEnd, setRestEnd] = useState<number | null>(null);
   const [wNotes, setWNotes] = useState(notes);
   const [pending, start] = useTransition();
 
@@ -67,16 +67,6 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (restLeft === null) return;
-    if (restLeft <= 0) {
-      if ("vibrate" in navigator) navigator.vibrate?.([200, 100, 200]);
-      setRestLeft(null);
-      return;
-    }
-    const t = setTimeout(() => setRestLeft((r) => (r === null ? null : r - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [restLeft]);
 
   useEffect(() => {
     if (!toast) return;
@@ -90,7 +80,7 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
       const r = await addSet({ workoutId, exerciseName: exercise, weightKg: weight, reps, rpe, note });
       if (r.isPR) setToast(`🏆 Nouveau record sur ${exercise} : ${weight} kg × ${reps} !`);
       setNote("");
-      setRestLeft(REST);
+      setRestEnd(Date.now() + restDuration() * 1000);
     });
   }
 
@@ -98,6 +88,7 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
 
   return (
     <div className="space-y-3">
+      <RestTimer end={restEnd} setEnd={setRestEnd} />
       {toast && (
         <div className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-center gap-2 rounded-2xl bg-carbs px-4 py-3 text-sm font-semibold text-black shadow-xl">
           <Trophy size={18} /> {toast}
@@ -113,11 +104,6 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
               <option key={n} value={n} />
             ))}
           </datalist>
-          {restLeft !== null && (
-            <button className="chip shrink-0 border-accent text-accent tabular-nums" onClick={() => setRestLeft(null)}>
-              <Timer size={12} /> {Math.floor(restLeft / 60)}:{(restLeft % 60).toString().padStart(2, "0")} <X size={10} />
-            </button>
-          )}
         </div>
         {current?.advice.suggestion && (
           <p className="text-xs text-muted">
@@ -187,7 +173,7 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
               p={p}
               workoutId={workoutId}
               onLogged={(isPR, label) => {
-                setRestLeft(REST);
+                setRestEnd(Date.now() + restDuration() * 1000);
                 if (isPR) setToast(`🏆 Nouveau record sur ${p.name} : ${label} !`);
               }}
             />
@@ -228,6 +214,7 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
           Enregistrer les notes
         </button>
       </section>
+      {restEnd && <div className="h-28" aria-hidden />}
     </div>
   );
 }
