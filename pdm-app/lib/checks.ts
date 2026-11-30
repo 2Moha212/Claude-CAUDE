@@ -6,6 +6,7 @@ import { estimateKcal } from "./sport";
 import { timeToMinutes } from "./dates";
 import { isMovableSport } from "./events";
 import type { ScheduleEvent, SessionCheck } from "./types";
+import { walkSettings } from "./walk";
 
 // Séance prévue « faite » ou « pas faite ». Foot / cardio faits → activité ajoutée (durée et kcal).
 
@@ -43,8 +44,8 @@ export async function setCheck(e: ScheduleEvent, date: string, status: "fait" | 
       durationMin,
       intensity,
       distanceKm: null,
-      notes: `Séance prévue : ${e.title}`,
-      kcal: estimateKcal(type, intensity, durationMin, profile.weightKg, null),
+      notes: type === "marche_inclinee" ? `${walkSettings(profile).incline} % · ${walkSettings(profile).speed} km/h` : `Séance prévue : ${e.title}`,
+      kcal: estimateKcal(type, intensity, durationMin, profile.weightKg, null, type === "marche_inclinee" ? walkSettings(profile) : undefined),
     });
   }
   await add("checks", { date, eventId: e.id, title: e.title, type: e.type, status, reason, activityId });

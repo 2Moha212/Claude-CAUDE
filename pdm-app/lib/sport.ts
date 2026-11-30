@@ -13,7 +13,18 @@ export type ActivityType = keyof typeof ACTIVITY_TYPES;
 export const INTENSITIES = { faible: "Faible", moderee: "Modérée", elevee: "Élevée" } as const;
 export type Intensity = keyof typeof INTENSITIES;
 
-export function estimateKcal(type: string, intensity: string, durationMin: number, weightKg: number, distanceKm?: number | null) {
+/**
+ * Marche en pente (formule ACSM) : VO2 = 0,1 × v + 1,8 × v × pente + 3,5 (ml/kg/min, v en m/min).
+ * kcal nettes (sans le métabolisme de repos) = (MET − 1) × poids × heures.
+ */
+export function inclineWalkKcal(weightKg: number, durationMin: number, inclinePct: number, speedKmh: number) {
+  const v = (speedKmh * 1000) / 60;
+  const vo2 = 0.1 * v + 1.8 * v * (inclinePct / 100) + 3.5;
+  return Math.round((vo2 / 3.5 - 1) * weightKg * (durationMin / 60));
+}
+
+export function estimateKcal(type: string, intensity: string, durationMin: number, weightKg: number, distanceKm?: number | null, walk?: { incline: number; speed: number }) {
+  if (type === "marche_inclinee" && walk && walk.speed > 0) return inclineWalkKcal(weightKg, durationMin, walk.incline, walk.speed);
   const t = ACTIVITY_TYPES[type as ActivityType] ?? ACTIVITY_TYPES.foot_salle;
   // Pour la course, la distance donne une meilleure estimation (~1 kcal / kg / km).
   if (type === "course" && distanceKm && distanceKm > 0) return Math.round(weightKg * distanceKm * 1.0);

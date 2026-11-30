@@ -7,6 +7,8 @@ import { ChevronRight, Flame, Play, Trash2, TrendingDown, TrendingUp, Trophy, Mi
 import { Empty, Loading, PageHeader, Tabs } from "@/components/ui";
 import StartWorkout from "@/components/StartWorkout";
 import SleepSection from "@/components/SleepSection";
+import { applyWalkSettings, walkSettings } from "@/lib/walk";
+import { inclineWalkKcal } from "@/lib/sport";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getProfile } from "@/lib/data";
@@ -182,6 +184,7 @@ function Muscu() {
 }
 
 function Cardio() {
+  const [formType, setFormType] = useState("foot_salle");
   const data = useData(async () => {
     const today = toDayString();
     const [profile, acts] = await Promise.all([getProfile(), all("activities")]);
@@ -190,6 +193,7 @@ function Cardio() {
   }, []);
   if (!data) return <Loading />;
   const { today, profile, activities } = data;
+  const walk = walkSettings(profile);
   const weekStart = startOfWeek(today);
   const week = activities.filter((a) => a.date >= weekStart);
   const weekKcal = week.reduce((a, x) => a + x.kcal, 0);
@@ -212,7 +216,12 @@ function Cardio() {
         </div>
       </div>
 
-      <form action={addActivity} className="card space-y-3">
+      <WalkSettingsCard profile={profile} />
+
+      <form action={addActivity} className="card space-y-3" onChange={(e) => {
+        const t = e.target as unknown as HTMLInputElement;
+        if (t.name === "type") setFormType(t.value);
+      }}>
         <p className="text-sm font-semibold">Ajouter une activité</p>
         <div className="grid grid-cols-3 gap-1.5">
           {Object.entries(ACTIVITY_TYPES).map(([k, v], i) => (
@@ -234,10 +243,22 @@ function Cardio() {
             </label>
           ))}
         </div>
+        {formType === "marche_inclinee" && (
+          <div className="grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-2">
+            <label>
+              <span className="label">Pente (%)</span>
+              <input name="incline" inputMode="decimal" defaultValue={walk.incline} className="input" />
+            </label>
+            <label>
+              <span className="label">Vitesse (km/h)</span>
+              <input name="speed" inputMode="decimal" defaultValue={walk.speed} className="input" />
+            </label>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <label>
             <span className="label">Durée (min)</span>
-            <input name="durationMin" type="number" inputMode="numeric" defaultValue={60} className="input" />
+            <input key={formType} name="durationMin" type="number" inputMode="numeric" defaultValue={formType === "marche_inclinee" ? walk.duration : 60} className="input" />
           </label>
           <label>
             <span className="label">Distance (km)</span>
@@ -279,5 +300,45 @@ function Cardio() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Réglages de la marche inclinée (pente, vitesse, durée) : appliqués au planning et au calcul des kcal. */
+function WalkSettingsCard({ profile }: { profile: import("@/lib/types").Profile }) {
+  const w = walkSettings(profile);
+  const [v, setV] = useState({ incline: String(w.incline).replace(".", ","), speed: String(w.speed).replace(".", ","), duration: String(w.duration) });
+  const [saved, setSaved] = useState(false);
+  const num = (t: string) => parseFloat(t.replace(",", ".")) || 0;
+  const kcal = inclineWalkKcal(profile.weightKg, num(v.duration), num(v.incline), num(v.speed));
+  return (
+    <form
+      className="card space-y-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        await applyWalkSettings({ incline: num(v.incline), speed: num(v.speed), duration: Math.max(5, Math.round(num(v.duration))) });
+        setSaved(true);
+      }}
+    >
+      <p className="text-sm font-semibold">🚶 Marche inclinée : mes réglages</p>
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            ["incline", "Pente (%)"],
+            ["speed", "Vitesse (km/h)"],
+            ["duration", "Durée (min)"],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k}>
+            <span className="label">{label}</span>
+            <input className="input text-center font-semibold" inputMode="decimal" value={v[k]} onChange={(e) => (setSaved(false), setV({ ...v, [k]: e.target.value.replace(/[^0-9.,]/g, "") }))} />
+          </label>
+        ))}
+      </div>
+      <p className="text-[11px] text-muted">
+        ≈ <b className="text-warn">{kcal} kcal</b> par séance pour {profile.weightKg} kg (formule ACSM pente + vitesse). Appliqué aux créneaux du planning et aux marches
+        cochées « Fait ».
+      </p>
+      <button className={saved ? "btn-ghost w-full text-ok" : "btn-ghost w-full"}>{saved ? "✓ Réglages enregistrés" : "Enregistrer"}</button>
+    </form>
   );
 }
