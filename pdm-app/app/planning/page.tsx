@@ -10,6 +10,7 @@ import StartWorkout from "@/components/StartWorkout";
 import TimetableCard, { PlanTools } from "@/components/TimetableCard";
 import EventIcon from "@/components/EventIcon";
 import SessionCheckButtons, { findCheck } from "@/components/SessionCheckButtons";
+import SessionSwitcher from "@/components/SessionSwitcher";
 import { checksFor, isCheckable } from "@/lib/checks";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
@@ -185,6 +186,7 @@ function DayView({ day, today, templates, events, checks }: { day: string; today
                           ⚠ En même temps que {o.type === "examen" ? "l'examen" : "le cours"} « {o.title} » ({o.startTime}–{o.endTime}) : décale ta séance.
                         </p>
                       ))}
+                  {e.type === "muscu" && day >= today && !findCheck(checks, e) && <SessionSwitcher event={e} day={day} />}
                   {isCheckable(e) && day <= today && <SessionCheckButtons event={e} date={day} check={findCheck(checks, e)} small />}
                   <div className="mt-1.5 flex items-center gap-4">
                     {e.type === "muscu" && day === today && !findCheck(checks, e) && (
