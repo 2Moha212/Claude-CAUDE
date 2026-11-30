@@ -7,6 +7,7 @@ import { addDays, formatDayLong, nowTime, toDayString } from "./dates";
 import { MEAL_TYPES } from "./nutrition";
 import { durationMin, fmtDuration, stats as sleepStats } from "./sleep";
 import { VisionError } from "./mealPrompt";
+import { waterForDay, waterGoal } from "./water";
 
 export interface CoachMsg {
   role: "user" | "assistant";
@@ -56,6 +57,7 @@ export async function buildContext(): Promise<string> {
     `Sommeil : dernière nuit ${lastSleep ? `${fmtDuration(durationMin(lastSleep))} (${lastSleep.bedAt.slice(11)} → ${lastSleep.wakeAt.slice(11)})` : "non notée"} ; moyenne 7 nuits ${ss.nights ? fmtDuration(r(ss.avg)) : "inconnue"}, objectif ${profile.sleepTargetH ?? 8} h.`,
     `Poids : ${wl.length ? wl.slice(-4).map((w) => `${w.date} ${w.weightKg} kg`).join(", ") : "pas de pesée"}.`,
     `Frigo / placards : ${stock.join(", ") || "vide"}.`,
+    `Eau bue aujourd'hui : ${(await waterForDay(today)).total} ml sur un objectif de ${waterGoal(profile)} ml.`,
     `Budget courses : ${r(budget.status.remaining)} € restants sur ${budget.status.budget} € (${profile.budgetPeriod === "week" ? "semaine" : "mois"}).`,
   ].join("\n");
 }

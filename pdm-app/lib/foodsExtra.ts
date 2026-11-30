@@ -233,7 +233,7 @@ export const EXTRA_ROWS: Row[] = [
   ["mcdo_nuggets", "Nuggets fast-food (×6)", "plats", 270, 15, 15, 17, "piece", 100, 15],
 
   // ---------- Boissons ----------
-  ["eau", "Eau", "boissons", 0, 0, 0, 0, "ml", null, 0.3],
+  ["eau", "Eau (verre, bouteille)", "boissons", 0, 0, 0, 0, "ml", null, 0.3],
   ["soda", "Soda (type Coca-Cola)", "boissons", 42, 0, 10.6, 0, "ml", null, 1.5],
   ["soda_zero", "Soda zéro (Coca zéro…)", "boissons", 0.5, 0, 0, 0, "ml", null, 1.5],
   ["ice_tea", "Thé glacé (Ice Tea)", "boissons", 30, 0, 7.3, 0, "ml", null, 1.5],

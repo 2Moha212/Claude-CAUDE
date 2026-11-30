@@ -7,6 +7,7 @@ import { Camera, ChevronLeft, ChevronRight, Flame, Settings2, Trash2 } from "luc
 import { Empty, Loading, MacroPills, PageHeader, ProgressBar, Ring } from "@/components/ui";
 import ManualFoodForm from "@/components/ManualFoodForm";
 import NutritionChat from "@/components/NutritionChat";
+import WaterCard from "@/components/WaterCard";
 import { guessMealType } from "@/lib/nutrition";
 import { getDaySummary } from "@/lib/data";
 import { addDays, formatDayLong, isValidDay, toDayString } from "@/lib/dates";
@@ -94,6 +95,10 @@ function Nutrition() {
           </p>
         )}
       </section>
+
+      <div className="mt-3">
+        <WaterCard date={day} />
+      </div>
 
       <div className="mt-3 grid grid-cols-1 gap-3">
         <Link href={`/nutrition/scan/${day !== today ? `?date=${day}` : ""}`} className="btn-primary py-3.5 text-base">

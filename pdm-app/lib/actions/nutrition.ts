@@ -49,7 +49,15 @@ export interface NewFoodItem {
 export async function addFoodEntries(input: { date?: string; mealType: string; source: string; items: NewFoodItem[] }) {
   const date = input.date || toDayString();
   const time = nowTime();
-  const items = input.items.filter((i) => i.name.trim() && i.grams > 0);
+  let items = input.items.filter((i) => i.name.trim() && i.grams > 0);
+  // L'eau va dans le suivi de l'eau plutôt que dans le journal alimentaire.
+  const water = items.filter((i) => /^eau\b/i.test(i.name.trim()) && i.kcal < 5);
+  if (water.length) {
+    const { addWater } = await import("../water");
+    for (const w of water) await addWater(w.grams, date);
+    items = items.filter((i) => !water.includes(i));
+    if (items.length === 0) return { ok: true };
+  }
   if (items.length === 0) return { ok: false };
   for (const i of items) {
     await add("foodEntries", {
