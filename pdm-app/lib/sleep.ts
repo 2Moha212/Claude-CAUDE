@@ -11,6 +11,7 @@ import type { Profile, SleepLog } from "./types";
 const K_HIDDEN = "pdm-last-hidden";
 const K_BED = "pdm-sleep-started";
 const K_PENDING = "pdm-sleep-pending";
+const K_NAP = "pdm-nap-started"; // {at, target}
 
 const ls = {
   get: (k: string) => {
@@ -72,17 +73,21 @@ export function cancelSleep() {
 
 // ---------- Enregistrement ----------
 
+export const isNap = (l: Pick<SleepLog, "kind">) => l.kind === "sieste";
+
 export async function saveSleep(l: Omit<SleepLog, "id" | "date"> & { id?: number }) {
   const date = l.wakeAt.slice(0, 10);
-  if (durationMin(l) < 30 || durationMin(l) > 16 * 60) return null;
-  // Une seule nuit par jour de réveil : on remplace.
-  const existing = (await all("sleep")).find((s) => s.date === date && s.id !== l.id);
+  const nap = isNap(l);
+  if (durationMin(l) < (nap ? 5 : 30) || durationMin(l) > (nap ? 4 * 60 : 16 * 60)) return null;
+  // Une seule nuit par jour de réveil : on remplace (les siestes s'ajoutent sans rien remplacer).
+  const existing = nap ? undefined : (await all("sleep")).find((s) => s.date === date && s.id !== l.id && !isNap(s));
   if (existing) await remove("sleep", existing.id);
   let id: number;
-  if (l.id) {
-    await put("sleep", { ...l, id: l.id, date } as SleepLog);
-    id = l.id;
-  } else id = await add("sleep", { ...l, date });
+  const { id: existingId, ...rest } = l;
+  if (existingId) {
+    await put("sleep", { ...rest, id: existingId, date } as SleepLog);
+    id = existingId;
+  } else id = await add("sleep", { ...rest, date }); // sans « id: undefined », refusé par IndexedDB
   ls.set(K_PENDING, null);
   notify();
   return id;
@@ -126,7 +131,7 @@ export async function detectSleepOnOpen() {
   const overNight = (bedH >= 20 || bedH < 5) && now.getHours() >= 4 && now.getHours() < 14;
   if (!overNight) return;
   const wakeDay = toDayString(now);
-  if ((await all("sleep")).some((s) => s.date === wakeDay)) return;
+  if ((await all("sleep")).some((s) => s.date === wakeDay && !isNap(s))) return;
   const profile = await get("profile", 1);
   const alarm = profile ? alarmFor(profile, wakeDay) : null;
   let wake = now;
@@ -182,7 +187,8 @@ export async function adviceForTomorrow(profile: Profile): Promise<SleepAdvice> 
   return { day, firstEvent: first ? { title: first.title, time: first.startTime } : null, wake: hm(wakeMin), bed: hm(bedMin) };
 }
 
-export function stats(logs: SleepLog[], targetH = 8) {
+export function stats(allLogs: SleepLog[], targetH = 8) {
+  const logs = allLogs.filter((l) => !isNap(l));
   const last7 = logs.filter((l) => l.date >= addDays(toDayString(), -7));
   const durations = last7.map(durationMin);
   const avg = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
@@ -204,4 +210,62 @@ export function stats(logs: SleepLog[], targetH = 8) {
       })()
     : null;
   return { nights: last7.length, avg, debt, avgBed: avgClock(last7.map((l) => l.bedAt)), avgWake };
+}
+
+// ---------- Siestes ----------
+
+export const NAP_OPTIONS = [
+  { min: 20, label: "Flash 20 min", hint: "récupère sans être dans le gaz" },
+  { min: 30, label: "30 min", hint: "bon compromis" },
+  { min: 90, label: "Cycle 90 min", hint: "si grosse fatigue" },
+] as const;
+
+export function startNap(targetMin: number) {
+  ls.set(K_NAP, JSON.stringify({ at: toLocal(new Date()), target: targetMin }));
+  notify();
+}
+
+export function napStarted(): { at: string; target: number } | null {
+  try {
+    return JSON.parse(ls.get(K_NAP) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export async function endNap() {
+  const n = napStarted();
+  ls.set(K_NAP, null);
+  if (!n) return null;
+  // On ne compte pas plus de 30 min au-delà de la durée prévue (app oubliée en arrière-plan).
+  const end = Math.min(Date.now(), fromLocal(n.at).getTime() + (n.target + 30) * 60_000);
+  const id = await saveSleep({ bedAt: n.at, wakeAt: toLocal(new Date(end)), quality: null, source: "bouton", note: null, kind: "sieste" });
+  notify();
+  return id;
+}
+
+export function cancelNap() {
+  ls.set(K_NAP, null);
+  notify();
+}
+
+/** Créneau de sieste libre aujourd'hui entre 12:30 et 16:30 (au moins 30 min), d'après le planning. */
+export async function napSlotToday(): Promise<{ start: string; end: string } | null> {
+  const day = toDayString();
+  const events = (await getEventsForDay(day)).filter((e) => e.type !== "repas" || /déjeuner/i.test(e.title));
+  const busy = events.map((e) => [timeToMinutes(e.startTime), timeToMinutes(e.endTime)] as const);
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  for (let s = Math.max(12 * 60 + 30, Math.ceil(nowMin / 15) * 15); s + 30 <= 16 * 60 + 30; s += 15) {
+    const e = s + 30;
+    if (busy.every(([bs, be]) => e <= bs || s >= be)) {
+      const hm = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+      return { start: hm(s), end: hm(e) };
+    }
+  }
+  return null;
+}
+
+export function napsOf(logs: SleepLog[], day: string) {
+  return logs.filter((l) => isNap(l) && l.date === day);
 }

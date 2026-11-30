@@ -165,6 +165,7 @@ export interface SleepLog {
   wakeAt: string; // "YYYY-MM-DDTHH:MM" heure locale du réveil
   quality: number | null; // 1 à 5
   source: string; // bouton | estimé | manuel
+  kind?: "nuit" | "sieste"; // absent = nuit
   note: string | null;
 }
 

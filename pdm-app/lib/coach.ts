@@ -40,7 +40,8 @@ export async function buildContext(): Promise<string> {
       .filter((e) => e.type !== "repas" && e.type !== "trajet")
       .map((e) => `${e.startTime}-${e.endTime} ${e.title}${e.type === "examen" ? " (EXAMEN)" : ""}`)
       .join(" ; ") || "rien";
-  const lastSleep = sleep.sort((a, b) => b.date.localeCompare(a.date))[0];
+  const lastSleep = sleep.filter((l) => l.kind !== "sieste").sort((a, b) => b.date.localeCompare(a.date))[0];
+  const napsToday = sleep.filter((l) => l.kind === "sieste" && l.date === today);
   const ss = sleepStats(sleep, profile.sleepTargetH ?? 8);
   const recentW = workouts.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3).map((w) => `${w.date} ${w.name}`);
   const wl = weights.sort((a, b) => a.date.localeCompare(b.date));
@@ -54,7 +55,7 @@ export async function buildContext(): Promise<string> {
     `Repas notés aujourd'hui : ${meals.length ? meals.join(" | ") : "aucun"}.`,
     `Sport aujourd'hui (fait) : ${activities.length ? activities.map((a) => `${a.type} ${a.durationMin} min`).join(", ") : "aucun cardio noté"} ; dernières séances muscu : ${recentW.join(", ") || "aucune"}.`,
     `Planning aujourd'hui : ${sched(eventsToday)}. Demain : ${sched(eventsTomorrow)}.`,
-    `Sommeil : dernière nuit ${lastSleep ? `${fmtDuration(durationMin(lastSleep))} (${lastSleep.bedAt.slice(11)} → ${lastSleep.wakeAt.slice(11)})` : "non notée"} ; moyenne 7 nuits ${ss.nights ? fmtDuration(r(ss.avg)) : "inconnue"}, objectif ${profile.sleepTargetH ?? 8} h.`,
+    `Sommeil : dernière nuit ${lastSleep ? `${fmtDuration(durationMin(lastSleep))} (${lastSleep.bedAt.slice(11)} → ${lastSleep.wakeAt.slice(11)})` : "non notée"} ; moyenne 7 nuits ${ss.nights ? fmtDuration(r(ss.avg)) : "inconnue"}, objectif ${profile.sleepTargetH ?? 8} h. Siestes aujourd'hui : ${napsToday.length ? napsToday.map((n) => `${n.bedAt.slice(11)} (${durationMin(n)} min)`).join(", ") : "aucune"}.`,
     `Poids : ${wl.length ? wl.slice(-4).map((w) => `${w.date} ${w.weightKg} kg`).join(", ") : "pas de pesée"}.`,
     `Frigo / placards : ${stock.join(", ") || "vide"}.`,
     `Eau bue aujourd'hui : ${(await waterForDay(today)).total} ml sur un objectif de ${waterGoal(profile)} ml.`,

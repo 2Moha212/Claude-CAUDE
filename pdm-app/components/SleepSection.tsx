@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Moon, Pencil, Sun, Trash2 } from "lucide-react";
 import { Empty, Loading } from "./ui";
+import NapCard from "./NapCard";
 import { all } from "@/lib/idb";
 import { getProfile } from "@/lib/data";
 import { useData } from "@/lib/useData";
@@ -23,8 +24,10 @@ export default function SleepSection() {
   const target = profile.sleepTargetH ?? 8;
   const s = stats(logs, target);
   const today = toDayString();
-  const nights = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13)).map((d) => ({ d, log: logs.find((l) => l.date === d) }));
-  const maxMin = Math.max(target * 60 + 60, ...logs.slice(0, 14).map(durationMin));
+  const nightLogs = logs.filter((l) => l.kind !== "sieste");
+  const nights = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13)).map((d) => ({ d, log: nightLogs.find((l) => l.date === d) }));
+  const maxMin = Math.max(target * 60 + 60, ...nightLogs.slice(0, 14).map(durationMin));
+  const naps7 = logs.filter((l) => l.kind === "sieste" && l.date >= addDays(today, -6));
 
   return (
     <div className="space-y-3 pt-2">
@@ -39,6 +42,8 @@ export default function SleepSection() {
           </button>
         )}
       </div>
+
+      <NapCard />
 
       <section className="card grid grid-cols-3 gap-2 text-center text-xs">
         <Stat label="Moyenne 7 nuits" value={s.nights ? fmtDuration(Math.round(s.avg)) : "—"} warn={s.nights > 0 && s.avg < (target - 1) * 60} />
@@ -65,6 +70,11 @@ export default function SleepSection() {
           })}
         </div>
         <p className="text-[10px] text-muted">Pointillés : objectif de {target} h. Orange : nuit trop courte (moins de {target - 1} h).</p>
+        {naps7.length > 0 && (
+          <p className="text-[11px] text-[#c4b5fd]">
+            💤 {naps7.length} sieste{naps7.length > 1 ? "s" : ""} cette semaine ({fmtDuration(naps7.reduce((a, l) => a + durationMin(l), 0))}) : elles compensent en partie les nuits courtes.
+          </p>
+        )}
       </section>
 
       <p className="rounded-xl bg-[#818cf8]/10 p-3 text-xs text-[#c7d2fe]">
@@ -95,9 +105,14 @@ export default function SleepSection() {
 
       <div className="flex items-center justify-between">
         <h2 className="section-title">Mes nuits</h2>
-        <button className="text-xs text-accent" onClick={() => setEditing({ bedAt: `${addDays(today, -1)}T23:30`, wakeAt: `${today}T07:30`, quality: null })}>
-          + Ajouter une nuit
-        </button>
+        <div className="flex gap-3">
+          <button className="text-xs text-accent" onClick={() => setEditing({ bedAt: `${addDays(today, -1)}T23:30`, wakeAt: `${today}T07:30`, quality: null })}>
+            + Nuit
+          </button>
+          <button className="text-xs text-[#c4b5fd]" onClick={() => setEditing({ bedAt: `${today}T13:30`, wakeAt: `${today}T13:55`, quality: null, kind: "sieste" })}>
+            + Sieste
+          </button>
+        </div>
       </div>
       {editing && <SleepForm value={editing} onClose={() => setEditing(null)} />}
       {logs.length === 0 ? (
@@ -106,9 +121,12 @@ export default function SleepSection() {
         <ul className="card divide-y divide-line p-0">
           {logs.slice(0, 30).map((l) => (
             <li key={l.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-              <span className="w-14 text-xs text-muted">{formatDayShort(l.date)}</span>
+              <span className="w-14 text-xs text-muted">
+                {formatDayShort(l.date)}
+                {l.kind === "sieste" && <span className="block text-[10px] text-[#c4b5fd]">💤 sieste</span>}
+              </span>
               <span className="flex-1">
-                <b className={durationMin(l) < (target - 1) * 60 ? "text-warn" : ""}>{fmtDuration(durationMin(l))}</b>
+                <b className={l.kind !== "sieste" && durationMin(l) < (target - 1) * 60 ? "text-warn" : ""}>{fmtDuration(durationMin(l))}</b>
                 <span className="text-xs text-muted">
                   {" "}
                   {l.bedAt.slice(11)} → {l.wakeAt.slice(11)} · {l.source}
@@ -147,18 +165,18 @@ function SleepForm({ value, onClose }: { value: Partial<SleepLog>; onClose: () =
       onSubmit={async (e) => {
         e.preventDefault();
         if (!v.bedAt || !v.wakeAt) return;
-        const id = await saveSleep({ id: v.id, bedAt: v.bedAt, wakeAt: v.wakeAt, quality: v.quality ?? null, source: v.source === "bouton" || v.source === "estimé" ? v.source : "manuel", note: v.note ?? null });
-        if (!id) setErr("Durée invalide (entre 30 min et 16 h).");
+        const id = await saveSleep({ id: v.id, bedAt: v.bedAt, wakeAt: v.wakeAt, quality: v.quality ?? null, source: v.source === "bouton" || v.source === "estimé" ? v.source : "manuel", note: v.note ?? null, kind: v.kind });
+        if (!id) setErr(v.kind === "sieste" ? "Durée de sieste invalide (5 min à 4 h)." : "Durée invalide (entre 30 min et 16 h).");
         else onClose();
       }}
     >
       <div className="grid grid-cols-2 gap-2">
         <label>
-          <span className="label">Coucher</span>
+          <span className="label">{v.kind === "sieste" ? "Début de la sieste" : "Coucher"}</span>
           <input className="input px-1.5 text-sm" type="datetime-local" value={v.bedAt} onChange={(e) => setV({ ...v, bedAt: e.target.value })} />
         </label>
         <label>
-          <span className="label">Réveil</span>
+          <span className="label">{v.kind === "sieste" ? "Fin" : "Réveil"}</span>
           <input className="input px-1.5 text-sm" type="datetime-local" value={v.wakeAt} onChange={(e) => setV({ ...v, wakeAt: e.target.value })} />
         </label>
       </div>

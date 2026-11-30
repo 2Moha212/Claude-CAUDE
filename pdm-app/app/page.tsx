@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bot, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
 import SleepCard from "@/components/SleepCard";
+import NapCard from "@/components/NapCard";
 import WaterCard from "@/components/WaterCard";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
@@ -106,6 +107,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
 
       <WaterCard compact />
       <SleepCard />
+      <NapCard compact />
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="card">
