@@ -33,7 +33,7 @@ Le service worker de l'audit (`/sw.js`, scope `/Claude-CAUDE/`) ignore `/pdm-app
 ## Architecture
 
 ```
-app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/ · todo/ (?tab=courses|rappels) · coach/
+app/                    pages client ("use client") : / · nutrition/ · nutrition/scan/ · profil/ · frigo/ · sport/ · sport/seance/ · sport/exercice/ · planning/ · todo/ (?tab=courses|rappels) · coach/ · bilan/ (?date=)
   layout.tsx            coque (serveur, statique) : <main>, BottomNav, RegisterSW, métadonnées PWA
 components/             LiveBanner, MealScanner, SetLogger, EventForm, ProfileForm, ManualFoodForm, CookButton, StartWorkout, ui.tsx
 lib/
@@ -126,3 +126,7 @@ Objectif = `profile.waterGoalMl` sinon 35 ml/kg + 500 ml par heure de sport (75 
 ### Siestes (`NapCard`, `lib/sleep.ts`)
 
 Entrées `sleep` avec `kind: "sieste"` (5 min à 4 h, s'ajoutent sans remplacer la nuit ; exclues des stats de nuit et de l'estimation automatique). Démarrage 20 / 30 / 90 min (`pdm-nap-started`), compte à rebours, vibration + notification à la fin si l'app est ouverte, « Je me lève » (durée plafonnée à prévu + 30 min). `napSlotToday()` : premier créneau libre de 30 min entre 12:30 et 16:30 d'après le planning. Carte sur l'accueil (11 h–18 h) et dans Sport → Sommeil.
+
+## Bilan quotidien (`lib/recap.ts`, `app/bilan/`, `RecapCard`)
+
+`computeRecap(day)` note 4 domaines 🟢🟡🔴 (⚪ si pas de données) avec un avis et un conseil : sommeil (nuit + siestes vs objectif, ±20 / 80 min), nourriture (kcal 90–110 % de l'objectif et protéines ≥ 90 % ; < 60 % → repas peut-être oubliés), eau (vs objectif, ou vs rythme attendu si la journée est en cours), sport (séance / cardio notés, prévue non notée, repos). Journée « en cours » avant 21 h. Synthèse 💪 / 👍 / 😬, ou 📝 si ni sommeil, ni repas, ni eau. Page Bilan : navigation par jour, 7 derniers jours, « Avis du coach » (`askCoach(..., day)` avec `buildContext(day)`). Accueil : bilan d'hier avant midi, du jour ensuite. Rendu Markdown léger partagé : `components/Rich.tsx`.

@@ -5,6 +5,7 @@ import { Bot, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, P
 import LiveBanner from "@/components/LiveBanner";
 import SleepCard from "@/components/SleepCard";
 import NapCard from "@/components/NapCard";
+import RecapCard from "@/components/RecapCard";
 import WaterCard from "@/components/WaterCard";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
@@ -105,6 +106,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         <ChevronRight size={18} className="text-muted" />
       </Link>
 
+      <RecapCard />
       <WaterCard compact />
       <SleepCard />
       <NapCard compact />

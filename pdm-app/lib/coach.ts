@@ -15,8 +15,8 @@ export interface CoachMsg {
 }
 
 /** Tout ce que le coach doit savoir de la journée, en texte compact. */
-export async function buildContext(): Promise<string> {
-  const today = toDayString();
+export async function buildContext(forDay?: string): Promise<string> {
+  const today = forDay ?? toDayString();
   const [day, budget, eventsToday, eventsTomorrow, pantry, sleep, workouts, weights] = await Promise.all([
     getDaySummary(today),
     getBudget(today),
@@ -48,7 +48,7 @@ export async function buildContext(): Promise<string> {
   const stock = pantry.filter((p) => p.quantity > 0).map((p) => `${p.name} (${r(p.quantity)} ${p.unit === "piece" ? "pc" : p.unit})`);
 
   return [
-    `Date et heure : ${formatDayLong(today)}, ${nowTime()}.`,
+    forDay && forDay !== toDayString() ? `Journée analysée : ${formatDayLong(today)} (journée passée, terminée).` : `Date et heure : ${formatDayLong(today)}, ${nowTime()}.`,
     `Profil : ${profile.sex === "F" ? "femme" : "homme"}, ${profile.age} ans, ${profile.heightCm} cm, ${profile.weightKg} kg. Objectif : prise de masse propre (+${profile.surplus} kcal), limiter le gras (poignées d'amour). Muscu presque tous les jours + foot.`,
     `Objectifs du jour : ${targets.kcal} kcal, P ${targets.protein} g, G ${targets.carbs} g, L ${targets.fat} g.`,
     `Déjà mangé : ${r(eaten.kcal)} kcal, P ${r(eaten.protein)} g, G ${r(eaten.carbs)} g, L ${r(eaten.fat)} g. Il reste ${r(left.kcal)} kcal, P ${r(left.protein)} g, G ${r(left.carbs)} g, L ${r(left.fat)} g.`,
@@ -72,10 +72,10 @@ Tu peux utiliser des listes à puces courtes et du **gras** pour l'essentiel. Pa
 Contexte actuel de l'utilisateur :
 `;
 
-export async function askCoach(history: CoachMsg[]): Promise<{ text: string; provider: string }> {
+export async function askCoach(history: CoachMsg[], day?: string): Promise<{ text: string; provider: string }> {
   const ai = activeProvider();
   if (!ai) throw new VisionError("Le coach a besoin de Gemini (gratuit) : active-le dans Profil → Analyse photo.");
-  const system = SYSTEM + (await buildContext());
+  const system = SYSTEM + (await buildContext(day));
   const recent = history.slice(-12); // garde la conversation légère
   if (ai.provider === "gemini") {
     const { geminiChat } = await import("./visionGemini");
