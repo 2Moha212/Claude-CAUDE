@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { ArrowDown, ArrowUp, Check, ChevronsDown, Minus, Plus, Save, Search, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
-import { addExerciseToWorkout, addSet, deleteSet, hideExerciseInWorkout, saveOrderToTemplate, setWorkoutOrder, updateWorkoutNotes } from "@/lib/actions/sport";
+import { ArrowDown, ArrowUp, Check, ChevronsDown, Pencil, Minus, Plus, Save, Search, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
+import { addExerciseToWorkout, addSet, deleteSet, hideExerciseInWorkout, saveOrderToTemplate, setWorkoutOrder, updateSet, updateWorkoutNotes } from "@/lib/actions/sport";
 import { EXERCISES, GROUPS } from "@/lib/exercises";
 import type { OverloadAdvice } from "@/lib/sport";
 import { formatDayShort } from "@/lib/dates";
@@ -182,24 +182,15 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
               </p>
             )}
             <p className="text-xs text-muted">{p.advice.message}</p>
-            {p.done.length > 0 && (
-              <ul className="divide-y divide-line rounded-xl bg-surface-2">
-                {p.done.map((s, i) => (
-                  <li key={s.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                    <span className="w-5 text-xs text-muted">{i + 1}</span>
-                    <span className="flex-1 font-medium tabular-nums">
-                      {s.weightKg} kg × {s.reps}
-                      {s.rpe ? <span className="ml-2 text-xs text-muted">RPE {s.rpe}</span> : null}
-                      {s.note ? <span className="ml-2 text-xs text-muted">· {s.note}</span> : null}
-                    </span>
-                    {s.isPR && <Trophy size={14} className="text-carbs" />}
-                    <button className="p-1 text-muted active:text-danger" onClick={() => start(() => deleteSet(s.id))} aria-label="Supprimer la série">
-                      <Trash2 size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <SetTable
+              key={p.exerciseId}
+              p={p}
+              workoutId={workoutId}
+              onLogged={(isPR, label) => {
+                setRestLeft(REST);
+                if (isPR) setToast(`🏆 Nouveau record sur ${p.name} : ${label} !`);
+              }}
+            />
           </section>
         );
       })}
@@ -237,6 +228,127 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTe
           Enregistrer les notes
         </button>
       </section>
+    </div>
+  );
+}
+
+const num = (t: string) => {
+  const v = parseFloat(t.replace(",", "."));
+  return Number.isFinite(v) ? v : 0;
+};
+const fmt = (v: number) => String(v).replace(".", ",");
+
+/**
+ * Tableau des séries d'un exercice : une ligne par série prévue (charge et reps propres à chaque série,
+ * pré-remplies avec la même série de la dernière fois), ✓ pour valider, séries faites modifiables.
+ */
+function SetTable({ p, workoutId, onLogged }: { p: PlanItem; workoutId: number; onLogged: (isPR: boolean, label: string) => void }) {
+  const prefill = (n: number) => {
+    const prev = p.last?.sets[n] ?? p.last?.sets.at(-1) ?? p.done.at(-1) ?? p.advice.suggestion ?? { weightKg: 0, reps: p.repsMin };
+    return { w: fmt(prev.weightKg), r: String(prev.reps) };
+  };
+  const [rows, setRows] = useState(() => Array.from({ length: Math.max(0, p.targetSets - p.done.length) }, (_, k) => prefill(p.done.length + k)));
+  const [editing, setEditing] = useState<{ id: number; w: string; r: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Série notée ailleurs (panneau du haut) : on retire une ligne prévue ; nos propres validations la retirent déjà.
+  const seenDone = useRef(p.done.length);
+  const selfLogged = useRef(0);
+  useEffect(() => {
+    const added = p.done.length - seenDone.current;
+    seenDone.current = p.done.length;
+    if (added <= 0) return;
+    const external = Math.max(0, added - selfLogged.current);
+    selfLogged.current = Math.max(0, selfLogged.current - added);
+    if (external) setRows((list) => list.slice(external));
+  }, [p.done.length]);
+
+  async function validate(k: number) {
+    const row = rows[k];
+    if (num(row.r) <= 0 || busy) return;
+    setBusy(true);
+    selfLogged.current += 1;
+    const res = await addSet({ workoutId, exerciseName: p.name, weightKg: num(row.w), reps: num(row.r), rpe: null, note: null });
+    setBusy(false);
+    // La ligne validée disparaît ; la suivante garde la charge saisie si elle était identique au départ.
+    setRows((list) => list.filter((_, i) => i !== k));
+    onLogged(res.isPR, `${fmt(num(row.w))} kg × ${num(row.r)}`);
+  }
+
+  const cell = "w-full rounded-lg border border-line bg-surface px-1 py-1.5 text-center text-sm font-semibold tabular-nums outline-none focus:border-accent";
+  const set = (k: number, patch: Partial<{ w: string; r: string }>) => setRows((list) => list.map((x, i) => (i === k ? { ...x, ...patch } : x)));
+
+  return (
+    <div className="space-y-1">
+      <div className="grid grid-cols-[1.5rem_1fr_1fr_2.25rem_1.75rem] items-center gap-1.5 px-1 text-[10px] uppercase text-muted">
+        <span>#</span>
+        <span className="text-center">kg</span>
+        <span className="text-center">reps</span>
+        <span />
+        <span />
+      </div>
+      {p.done.map((s, i) =>
+        editing?.id === s.id ? (
+          <div key={s.id} className="grid grid-cols-[1.5rem_1fr_1fr_2.25rem_1.75rem] items-center gap-1.5 rounded-lg bg-surface-2 px-1 py-1">
+            <span className="text-xs text-muted">{i + 1}</span>
+            <input className={cell} inputMode="text" value={editing.w} onChange={(e) => setEditing({ ...editing, w: e.target.value.replace(/[^0-9.,]/g, "") })} />
+            <input className={cell} inputMode="text" value={editing.r} onChange={(e) => setEditing({ ...editing, r: e.target.value.replace(/[^0-9]/g, "") })} />
+            <button
+              className="flex h-8 w-9 items-center justify-center rounded-lg bg-accent text-accent-ink"
+              aria-label="Enregistrer la correction"
+              onClick={async () => {
+                await updateSet(s.id, num(editing.w), num(editing.r));
+                setEditing(null);
+              }}
+            >
+              <Check size={15} />
+            </button>
+            <button className="text-muted" aria-label="Annuler" onClick={() => setEditing(null)}>
+              <X size={14} />
+            </button>
+          </div>
+        ) : (
+          <div key={s.id} className="grid grid-cols-[1.5rem_1fr_1fr_2.25rem_1.75rem] items-center gap-1.5 rounded-lg bg-ok/10 px-1 py-1.5 text-sm">
+            <span className="text-xs text-muted">{i + 1}</span>
+            <button className="text-center font-semibold tabular-nums" onClick={() => setEditing({ id: s.id, w: fmt(s.weightKg), r: String(s.reps) })}>
+              {fmt(s.weightKg)}
+            </button>
+            <button className="text-center font-semibold tabular-nums" onClick={() => setEditing({ id: s.id, w: fmt(s.weightKg), r: String(s.reps) })}>
+              {s.reps}
+              {s.isPR && <Trophy size={12} className="ml-1 inline text-carbs" />}
+            </button>
+            <button className="flex items-center justify-center text-muted" aria-label="Modifier la série" onClick={() => setEditing({ id: s.id, w: fmt(s.weightKg), r: String(s.reps) })}>
+              <Pencil size={13} />
+            </button>
+            <button className="text-muted active:text-danger" aria-label="Supprimer la série" onClick={() => deleteSet(s.id)}>
+              <Trash2 size={13} />
+            </button>
+          </div>
+        ),
+      )}
+      {rows.map((row, k) => (
+        <div key={`todo-${k}`} className="grid grid-cols-[1.5rem_1fr_1fr_2.25rem_1.75rem] items-center gap-1.5 px-1 py-0.5">
+          <span className="text-xs text-muted">{p.done.length + k + 1}</span>
+          <input className={cell} inputMode="text" autoComplete="off" aria-label={`Charge série ${p.done.length + k + 1}`} value={row.w} onChange={(e) => set(k, { w: e.target.value.replace(/[^0-9.,]/g, "") })} />
+          <input className={cell} inputMode="text" autoComplete="off" aria-label={`Reps série ${p.done.length + k + 1}`} value={row.r} onChange={(e) => set(k, { r: e.target.value.replace(/[^0-9]/g, "") })} />
+          <button
+            className="flex h-8 w-9 items-center justify-center rounded-lg border border-accent/60 text-accent active:bg-accent active:text-accent-ink"
+            aria-label={`Valider la série ${p.done.length + k + 1}`}
+            disabled={busy}
+            onClick={() => validate(k)}
+          >
+            <Check size={15} />
+          </button>
+          <button className="text-muted" aria-label="Retirer cette ligne" onClick={() => setRows((list) => list.filter((_, i) => i !== k))}>
+            <X size={13} />
+          </button>
+        </div>
+      ))}
+      <button
+        className="w-full rounded-lg py-1.5 text-xs text-accent"
+        onClick={() => setRows((list) => [...list, list.at(-1) ?? (p.done.at(-1) ? { w: fmt(p.done.at(-1)!.weightKg), r: String(p.done.at(-1)!.reps) } : prefill(p.done.length))])}
+      >
+        + Série
+      </button>
     </div>
   );
 }
