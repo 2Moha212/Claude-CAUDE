@@ -126,7 +126,9 @@ export async function generatePlan(): Promise<PlanSummary | null> {
     //    avec le trajet maison ↔ salle, décalées sur le créneau libre le plus proche.
     const earliest = Math.max(DAY_START, lastExamEnd, day === today ? nowMin : 0);
     const groups: ScheduleEvent[][] = [];
-    for (const s of pattern.filter((e) => e.dayOfWeek === dow).sort((a, b) => a.startTime.localeCompare(b.startTime))) {
+    // Séances changées à la main ce jour-là (« Changer ») : la séance d'origine n'est pas replacée, la nouvelle compte comme occupée.
+    for (const o of events.filter((x) => x.source === "override" && x.date === day)) busy.push({ start: timeToMinutes(o.startTime), end: timeToMinutes(o.endTime) });
+    for (const s of pattern.filter((e) => e.dayOfWeek === dow && !(e.skipDates ?? []).includes(day)).sort((a, b) => a.startTime.localeCompare(b.startTime))) {
       const g = groups.at(-1);
       const last = g?.at(-1);
       if (g && last && last.endTime === s.startTime && (last.location ?? "") === (s.location ?? "")) g.push(s);

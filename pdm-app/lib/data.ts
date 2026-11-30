@@ -53,7 +53,7 @@ export async function getEventsForDay(day: string): Promise<EventWithTemplate[]>
   // Jours couverts par le planning automatique : les séances récurrentes sont remplacées par leurs versions décalées.
   const planned = !!profile.planFrom && !!profile.planTo && day >= profile.planFrom && day <= profile.planTo;
   return events
-    .filter((e) => (e.date === null && e.dayOfWeek === dow && !(planned && isMovableSport(e))) || e.date === day)
+    .filter((e) => (e.date === null && e.dayOfWeek === dow && !(planned && isMovableSport(e)) && !(e.skipDates ?? []).includes(day)) || e.date === day)
     .sort((a, b) => a.startTime.localeCompare(b.startTime))
     .map((e) => ({ ...e, template: templates.find((t) => t.id === e.templateId) ?? null }));
 }

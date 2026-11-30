@@ -142,3 +142,7 @@ Boutons « ✅ Fait / ❌ Pas fait » sur les créneaux sportifs (`isMovableSpor
 - Bibliothèque `lib/exercises.ts` (~217 exercices : groupe, matériel ; `groupOf()` pour classer un nom libre) : liste du champ exercice + « Ajouter un exercice » (recherche, filtres par groupe, exercice perso).
 - Cartes réorganisables : ↑ / ↓, « Plus tard » (fin de liste), ✕ (retirer si aucune série) → `workout.order / extra / hidden` ; « Garder cet ordre… » réécrit `templateExercises` de la séance type (`saveOrderToTemplate`). Toucher une carte remplit le panneau de saisie et y remonte.
 - Tableau des séries par carte (`SetTable`) : une ligne par série prévue (`targetSets` − séries faites), charge et reps propres à chaque série, pré-remplies avec la même série de la dernière fois ; ✓ valide (minuteur de repos, record), ✕ retire la ligne, « + Série » ; séries faites modifiables (`updateSet`) ou supprimables. Une série notée depuis le panneau du haut retire une ligne prévue.
+
+## Changer la séance d'un jour (`SessionSwitcher`, `switchSession`)
+
+Bouton « Changer » sur les séances de muscu (accueil, Planning) : autre séance type, séance libre, ou nouvelle séance type (`createTemplate`, vide ; ses exercices se gardent avec « Garder cet ordre… »). Ne touche que ce jour-là : créneau daté → modifié (une copie du planning automatique passe en `source: "override"`, protégée du recalcul) ; créneau récurrent → `skipDates` + copie datée `override`. `generatePlan` ignore les créneaux récurrents dont `skipDates` contient le jour et compte les `override` comme occupés.

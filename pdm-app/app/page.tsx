@@ -8,6 +8,7 @@ import NapCard from "@/components/NapCard";
 import RecapCard from "@/components/RecapCard";
 import WaterCard from "@/components/WaterCard";
 import SessionCheckButtons, { findCheck } from "@/components/SessionCheckButtons";
+import SessionSwitcher from "@/components/SessionSwitcher";
 import { checksFor, isCheckable } from "@/lib/checks";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
@@ -128,7 +129,10 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
                 return (
                   <li key={s.id} className="text-sm">
                     <p className="font-semibold leading-tight">{s.title}</p>
-                    <p className="text-xs text-muted">{s.startTime}</p>
+                    <p className="flex items-center gap-2 text-xs text-muted">
+                      {s.startTime}
+                      {s.type === "muscu" && !findCheck(checks, s) && !done && <SessionSwitcher event={s} day={today} />}
+                    </p>
                     {s.type === "muscu" && !findCheck(checks, s) &&
                       (done ? (
                         <Link href={`/sport/seance/?id=${done.id}`} className="mt-1 inline-block text-xs text-accent">

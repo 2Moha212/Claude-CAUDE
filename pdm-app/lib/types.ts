@@ -137,7 +137,8 @@ export interface ScheduleEvent {
   location: string | null;
   notes: string | null;
   templateId: number | null;
-  source?: string | null; // "kedge-2026-11" = emploi du temps importé, "plan" = généré par lib/planner.ts
+  source?: string | null; // "kedge-2026-11" = emploi du temps importé, "plan" = généré par lib/planner.ts, "override" = séance changée pour un jour
+  skipDates?: string[] | null; // créneau récurrent : jours où il est remplacé (séance changée ce jour-là)
 }
 
 export interface ShoppingItem {
