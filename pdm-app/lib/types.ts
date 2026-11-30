@@ -96,6 +96,10 @@ export interface Workout {
   name: string;
   notes: string | null;
   templateId: number | null;
+  // Organisation de la séance (facultatif) : ordre des exercices, exercices ajoutés, exercices retirés
+  order?: number[] | null;
+  extra?: number[] | null;
+  hidden?: number[] | null;
 }
 
 export interface WorkoutSet {

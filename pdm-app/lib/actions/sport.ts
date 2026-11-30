@@ -4,6 +4,7 @@ import { add, all, get, notify, remove, update } from "../idb";
 import { toDayString } from "../dates";
 import { setScore, estimateKcal } from "../sport";
 import { getProfile } from "../data";
+import { groupOf } from "../exercises";
 
 function n(v: FormDataEntryValue | null, fallback = 0) {
   const x = parseFloat(String(v ?? "").replace(",", "."));
@@ -36,7 +37,7 @@ export async function addSet(input: { workoutId: number; exerciseName: string; w
   const workout = await get("workouts", input.workoutId);
   if (!workout) return { ok: false, isPR: false };
   const exercises = await all("exercises");
-  const exerciseId = exercises.find((e) => e.name.toLowerCase() === name.toLowerCase())?.id ?? (await add("exercises", { name, muscleGroup: "autre" }));
+  const exerciseId = exercises.find((e) => e.name.toLowerCase() === name.toLowerCase())?.id ?? (await add("exercises", { name, muscleGroup: groupOf(name) }));
 
   // Record personnel : meilleur 1RM estimé (ou reps au poids du corps), ou plus lourde charge jamais soulevée.
   const allSets = await all("sets");
@@ -94,4 +95,60 @@ export async function addActivity(fd: FormData) {
 export async function deleteActivity(id: number) {
   await remove("activities", id);
   notify();
+}
+
+// ---------- Organisation de la séance ----------
+
+async function ensureExercise(name: string) {
+  const n = name.trim();
+  const found = (await all("exercises")).find((e) => e.name.toLowerCase() === n.toLowerCase());
+  return found?.id ?? (await add("exercises", { name: n, muscleGroup: groupOf(n) }));
+}
+
+/** Ordre affiché actuel (ids), tel que calculé par la page séance. */
+export async function setWorkoutOrder(workoutId: number, order: number[]) {
+  await update("workouts", workoutId, { order });
+  notify();
+}
+
+/** Ajoute un exercice à la séance (sans série pour l'instant), en fin de liste. */
+export async function addExerciseToWorkout(workoutId: number, name: string, currentOrder: number[]) {
+  if (!name.trim()) return null;
+  const w = await get("workouts", workoutId);
+  if (!w) return null;
+  const id = await ensureExercise(name);
+  await update("workouts", workoutId, {
+    extra: [...new Set([...(w.extra ?? []), id])],
+    hidden: (w.hidden ?? []).filter((x) => x !== id),
+    order: [...currentOrder.filter((x) => x !== id), id],
+  });
+  notify();
+  return id;
+}
+
+/** Retire un exercice de la séance du jour (sans toucher à la séance type). */
+export async function hideExerciseInWorkout(workoutId: number, exerciseId: number) {
+  const w = await get("workouts", workoutId);
+  if (!w) return;
+  await update("workouts", workoutId, {
+    hidden: [...new Set([...(w.hidden ?? []), exerciseId])],
+    extra: (w.extra ?? []).filter((x) => x !== exerciseId),
+    order: (w.order ?? []).filter((x) => x !== exerciseId),
+  });
+  notify();
+}
+
+/** Enregistre l'ordre (et les exercices ajoutés / retirés) de cette séance dans la séance type. */
+export async function saveOrderToTemplate(workoutId: number, order: number[]) {
+  const w = await get("workouts", workoutId);
+  if (!w?.templateId) return false;
+  const tplEx = (await all("templateExercises")).filter((x) => x.templateId === w.templateId);
+  for (const x of tplEx) if (!order.includes(x.exerciseId)) await remove("templateExercises", x.id);
+  for (const [i, exId] of order.entries()) {
+    const existing = tplEx.find((x) => x.exerciseId === exId);
+    if (existing) await update("templateExercises", existing.id, { order: i });
+    else await add("templateExercises", { templateId: w.templateId, exerciseId: exId, order: i, targetSets: 3, targetRepsMin: 8, targetRepsMax: 12 });
+  }
+  notify();
+  return true;
 }

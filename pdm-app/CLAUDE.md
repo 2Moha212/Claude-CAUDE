@@ -66,7 +66,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `expenses` | tickets | date, amount, store, note |
 | `exercises` | exercices | name (unique, insensible à la casse), muscleGroup |
 | `templates` / `templateExercises` | séances types | templateId, exerciseId, order, targetSets, targetRepsMin/Max |
-| `workouts` / `sets` | séances, séries | date, templateId ; workoutId, exerciseId, weightKg, reps, rpe, note, isPR, createdAt |
+| `workouts` / `sets` | séances, séries | date, templateId, order / extra / hidden (organisation de la séance) ; workoutId, exerciseId, weightKg, reps, rpe, note, isPR, createdAt |
 | `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
 | `shopping` | liste de courses | name, quantity (texte), foodKey, done |
 | `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
@@ -135,3 +135,9 @@ Entrées `sleep` avec `kind: "sieste"` (5 min à 4 h, s'ajoutent sans remplacer 
 ## Séance faite / pas faite (`lib/checks.ts`, `SessionCheckButtons`)
 
 Boutons « ✅ Fait / ❌ Pas fait » sur les créneaux sportifs (`isMovableSport`) : accueil (Séance du jour) et Planning (jours passés et aujourd'hui). « Pas fait » propose une raison (fatigue, cours, blessure, flemme…). Foot / marche / course / vélo « faits » ajoutent une activité (durée du créneau, intensité modérée, kcal MET), supprimée si on annule. Le suivi retrouve le créneau par id ou par titre (le planning recalculé change les id). Pris en compte par le bilan (sport) et le coach. Base IndexedDB v5.
+
+## Écran de séance (`app/sport/seance/`, `components/SetLogger.tsx`)
+
+- Charge et reps : champs texte (`inputMode="text"`, clavier normal), « 62,5 » et « 62.5 » acceptés.
+- Bibliothèque `lib/exercises.ts` (~217 exercices : groupe, matériel ; `groupOf()` pour classer un nom libre) : liste du champ exercice + « Ajouter un exercice » (recherche, filtres par groupe, exercice perso).
+- Cartes réorganisables : ↑ / ↓, « Plus tard » (fin de liste), ✕ (retirer si aucune série) → `workout.order / extra / hidden` ; « Garder cet ordre… » réécrit `templateExercises` de la séance type (`saveOrderToTemplate`). Toucher une carte remplit le panneau de saisie et y remonte.

@@ -31,10 +31,19 @@ async function load(id: number) {
   // Exercices prévus par le modèle + ceux ajoutés librement pendant la séance.
   const planned = tplEx.filter((x) => workout.templateId !== null && x.templateId === workout.templateId).sort((a, b) => a.order - b.order);
   const extraIds = [...new Set(sets.map((s) => s.exerciseId))].filter((eid) => !planned.some((p) => p.exerciseId === eid));
-  const rows = [
+  const hidden = new Set(workout.hidden ?? []);
+  const added = (workout.extra ?? []).filter((eid) => !planned.some((p) => p.exerciseId === eid) && !extraIds.includes(eid));
+  let rows = [
     ...planned.map((p) => ({ exerciseId: p.exerciseId, name: exById.get(p.exerciseId)?.name ?? "?", targetSets: p.targetSets, repsMin: p.targetRepsMin, repsMax: p.targetRepsMax })),
-    ...extraIds.map((eid) => ({ exerciseId: eid, name: exById.get(eid)?.name ?? "?", targetSets: 3, repsMin: 8, repsMax: 12 })),
-  ];
+    ...[...extraIds, ...added].map((eid) => ({ exerciseId: eid, name: exById.get(eid)?.name ?? "?", targetSets: 3, repsMin: 8, repsMax: 12 })),
+  ].filter((r) => !hidden.has(r.exerciseId) || sets.some((s) => s.exerciseId === r.exerciseId));
+  // Ordre choisi pendant la séance (exercices déplacés) ; les autres gardent l'ordre de la séance type.
+  const order = workout.order ?? [];
+  rows = [...rows].sort((a, b) => {
+    const ia = order.indexOf(a.exerciseId);
+    const ib = order.indexOf(b.exerciseId);
+    return (ia === -1 ? 1000 + rows.indexOf(a) : ia) - (ib === -1 ? 1000 + rows.indexOf(b) : ib);
+  });
 
   const plan: PlanItem[] = await Promise.all(
     rows.map(async (r) => {
@@ -48,7 +57,7 @@ async function load(id: number) {
       };
     }),
   );
-  return { workout, sets, plan, exerciseNames: exercises.map((e) => e.name).sort((a, b) => a.localeCompare(b, "fr")) };
+  return { workout, sets, plan, exerciseNames: exercises.map((e) => e.name).sort((a, b) => a.localeCompare(b, "fr")), hasTemplate: workout.templateId !== null };
 }
 
 function Workout() {
@@ -69,7 +78,7 @@ function Workout() {
       </div>
     );
 
-  const { workout, sets, plan, exerciseNames } = data;
+  const { workout, sets, plan, exerciseNames, hasTemplate } = data;
   const volume = sets.reduce((a, s) => a + s.weightKg * s.reps, 0);
 
   return (
@@ -96,7 +105,7 @@ function Workout() {
           <Trash2 size={16} />
         </button>
       </header>
-      <SetLogger key={workout.id} workoutId={workout.id} plan={plan} exerciseNames={exerciseNames} notes={workout.notes ?? ""} />
+      <SetLogger key={workout.id} workoutId={workout.id} plan={plan} exerciseNames={exerciseNames} notes={workout.notes ?? ""} hasTemplate={hasTemplate} />
     </>
   );
 }
