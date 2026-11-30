@@ -9,6 +9,7 @@ import EventForm from "@/components/EventForm";
 import StartWorkout from "@/components/StartWorkout";
 import TimetableCard, { PlanTools } from "@/components/TimetableCard";
 import EventIcon from "@/components/EventIcon";
+import { BusHint } from "@/components/Bus";
 import SessionCheckButtons, { findCheck } from "@/components/SessionCheckButtons";
 import SessionSwitcher from "@/components/SessionSwitcher";
 import { checksFor, isCheckable } from "@/lib/checks";
@@ -135,6 +136,7 @@ function DayView({ day, today, templates, events, checks }: { day: string; today
             )}
             {e.type === "repas" || e.type === "trajet" ? (
               // Rappels repas : ligne discrète pour laisser ressortir cours, examens et sport.
+              <>
               <div className="relative flex items-center gap-2 rounded-xl px-2 py-1.5 text-xs" style={{ background: `${st.color}14` }}>
                 <span className="absolute -left-[21px] top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full border-2 border-bg" style={{ background: st.color }} />
                 <EventIcon type={e.type} size={24} />
@@ -148,6 +150,8 @@ function DayView({ day, today, templates, events, checks }: { day: string; today
                   <Trash2 size={12} />
                 </button>
               </div>
+              {!past && <BusHint event={e} day={day} />}
+              </>
             ) : (
             <div
               className="relative overflow-hidden rounded-2xl border p-3 pl-4"

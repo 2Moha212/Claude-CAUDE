@@ -27,6 +27,10 @@ export interface Profile {
   walkIncline?: number | null;
   walkSpeedKmh?: number | null;
   walkMin?: number | null;
+  // Bus TBM (temps réel) : arrêts aller / retour et temps de marche jusqu'à l'arrêt
+  busOut?: { lineRef: string; line: string; dir: string; from: { ref: string; name: string }; to: { ref: string; name: string } } | null;
+  busBack?: { lineRef: string; line: string; dir: string; from: { ref: string; name: string }; to: { ref: string; name: string } } | null;
+  busWalkMin?: number | null;
 }
 
 export interface WeightLog {
