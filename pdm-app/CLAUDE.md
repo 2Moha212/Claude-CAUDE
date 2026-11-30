@@ -72,6 +72,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
 | `sleep` | nuits et siestes | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel), kind (`sieste`, absent = nuit) |
 | `water` | eau | date, time, ml |
+| `checks` | séances prévues faites / pas faites | date, eventId, title, type, status (fait / pas_fait), reason, activityId |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
@@ -130,3 +131,7 @@ Entrées `sleep` avec `kind: "sieste"` (5 min à 4 h, s'ajoutent sans remplacer 
 ## Bilan quotidien (`lib/recap.ts`, `app/bilan/`, `RecapCard`)
 
 `computeRecap(day)` note 4 domaines 🟢🟡🔴 (⚪ si pas de données) avec un avis et un conseil : sommeil (nuit + siestes vs objectif, ±20 / 80 min), nourriture (kcal 90–110 % de l'objectif et protéines ≥ 90 % ; < 60 % → repas peut-être oubliés), eau (vs objectif, ou vs rythme attendu si la journée est en cours), sport (séance / cardio notés, prévue non notée, repos). Journée « en cours » avant 21 h. Synthèse 💪 / 👍 / 😬, ou 📝 si ni sommeil, ni repas, ni eau. Page Bilan : navigation par jour, 7 derniers jours, « Avis du coach » (`askCoach(..., day)` avec `buildContext(day)`). Accueil : bilan d'hier avant midi, du jour ensuite. Rendu Markdown léger partagé : `components/Rich.tsx`.
+
+## Séance faite / pas faite (`lib/checks.ts`, `SessionCheckButtons`)
+
+Boutons « ✅ Fait / ❌ Pas fait » sur les créneaux sportifs (`isMovableSport`) : accueil (Séance du jour) et Planning (jours passés et aujourd'hui). « Pas fait » propose une raison (fatigue, cours, blessure, flemme…). Foot / marche / course / vélo « faits » ajoutent une activité (durée du créneau, intensité modérée, kcal MET), supprimée si on annule. Le suivi retrouve le créneau par id ou par titre (le planning recalculé change les id). Pris en compte par le bilan (sport) et le coach. Base IndexedDB v5.

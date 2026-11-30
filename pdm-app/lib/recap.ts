@@ -5,6 +5,7 @@ import { getDaySummary, getEventsForDay } from "./data";
 import { toDayString } from "./dates";
 import { durationMin, fmtDuration } from "./sleep";
 import { expectedNow, fmtL, waterForDay, waterGoal } from "./water";
+import { checksFor } from "./checks";
 
 // Bilan d'une journée : sommeil, nourriture, eau, sport → note 🟢🟡🔴, avis et conseils (calcul local, gratuit).
 
@@ -34,13 +35,14 @@ export async function computeRecap(day: string): Promise<Recap> {
   const today = toDayString();
   const now = new Date();
   const inProgress = day === today && now.getHours() < 21; // la journée n'est pas finie
-  const [summary, sleepLogs, workouts, sets, water, events] = await Promise.all([
+  const [summary, sleepLogs, workouts, sets, water, events, checks] = await Promise.all([
     getDaySummary(day),
     all("sleep"),
     all("workouts"),
     all("sets"),
     waterForDay(day),
     getEventsForDay(day),
+    checksFor(day),
   ]);
   const { profile, targets, eaten, activities } = summary;
   const parts: RecapPart[] = [];
@@ -139,14 +141,35 @@ export async function computeRecap(day: string): Promise<Recap> {
   const prs = sets.filter((s) => s.isPR && dayWorkouts.some((w) => w.id === s.workoutId)).length;
   const planned = events.filter((e) => e.type === "muscu" || e.type === "foot");
   const cardioMin = activities.reduce((a, x) => a + x.durationMin, 0);
-  if (nbSets > 0 || cardioMin > 0) {
+  const done = checks.filter((c) => c.status === "fait");
+  const missed = checks.filter((c) => c.status === "pas_fait");
+  if (missed.length && !done.length && nbSets === 0) {
+    parts.push({
+      key: "sport",
+      label: "Sport",
+      icon: "🏋️",
+      grade: missed.every((m) => /blessure|douleur/i.test(m.reason ?? "")) ? 2 : 1,
+      verdict: `Séance pas faite${missed[0].reason ? ` (${missed[0].reason.toLowerCase()})` : ""}`,
+      detail: missed.map((m) => m.title).join(", "),
+      tip: /blessure|douleur/i.test(missed[0].reason ?? "")
+        ? "Douleur : repos ou séance légère sur une autre zone ; si ça dure, consulte."
+        : /fatigue/i.test(missed[0].reason ?? "")
+          ? "Fatigue : vise une nuit plus longue ce soir et fais la séance demain, même un peu raccourcie."
+          : "Rattrape-la demain ou cale une séance plus courte (45 min) : la régularité compte plus que la durée.",
+    });
+  } else if (nbSets > 0 || cardioMin > 0 || done.length) {
     parts.push({
       key: "sport",
       label: "Sport",
       icon: "🏋️",
       grade: 3,
-      verdict: prs ? `Séance faite + ${prs} record${prs > 1 ? "s" : ""} 🏆` : "Séance faite",
-      detail: [dayWorkouts.length ? `${dayWorkouts.map((w) => w.name).join(", ")} · ${nbSets} séries` : null, cardioMin ? `cardio / foot ${cardioMin} min` : null].filter(Boolean).join(" · "),
+      verdict: prs ? `Séance faite + ${prs} record${prs > 1 ? "s" : ""} 🏆` : missed.length ? "Séance faite (une autre manquée)" : "Séance faite",
+      detail: [
+        dayWorkouts.length ? `${dayWorkouts.map((w) => w.name).join(", ")} · ${nbSets} séries` : done.filter((c) => c.type === "muscu").map((c) => c.title).join(", ") || null,
+        cardioMin ? `cardio / foot ${cardioMin} min` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     });
   } else if (planned.length) {
     parts.push({
