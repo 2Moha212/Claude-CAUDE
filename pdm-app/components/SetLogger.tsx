@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Check, Minus, Plus, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
-import { addSet, deleteSet, updateWorkoutNotes } from "@/lib/actions/sport";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+
+import { ArrowDown, ArrowUp, Check, ChevronsDown, Minus, Plus, Save, Search, Timer, Trash2, Trophy, TrendingDown, TrendingUp, X } from "lucide-react";
+import { addExerciseToWorkout, addSet, deleteSet, hideExerciseInWorkout, saveOrderToTemplate, setWorkoutOrder, updateWorkoutNotes } from "@/lib/actions/sport";
+import { EXERCISES, GROUPS } from "@/lib/exercises";
 import type { OverloadAdvice } from "@/lib/sport";
 import { formatDayShort } from "@/lib/dates";
 
@@ -19,7 +21,19 @@ export interface PlanItem {
 
 const REST = 120;
 
-export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { workoutId: number; plan: PlanItem[]; exerciseNames: string[]; notes: string }) {
+export default function SetLogger({ workoutId, plan, exerciseNames, notes, hasTemplate = false }: { workoutId: number; plan: PlanItem[]; exerciseNames: string[]; notes: string; hasTemplate?: boolean }) {
+  const allNames = useMemo(() => [...new Set([...exerciseNames, ...EXERCISES.map((e) => e.name)])].sort((a, b) => a.localeCompare(b, "fr")), [exerciseNames]);
+  const order = plan.map((p) => p.exerciseId);
+  const [picker, setPicker] = useState(false);
+  const [savedTpl, setSavedTpl] = useState(false);
+  const move = (id: number, to: "up" | "down" | "end") => {
+    const i = order.indexOf(id);
+    const next = order.filter((x) => x !== id);
+    const pos = to === "end" ? next.length : to === "up" ? Math.max(0, i - 1) : Math.min(next.length, i + 1);
+    next.splice(pos, 0, id);
+    setSavedTpl(false);
+    setWorkoutOrder(workoutId, next);
+  };
   const firstTodo = plan.find((p) => p.done.length < p.targetSets) ?? plan[0];
   const [exercise, setExercise] = useState(firstTodo?.name ?? "");
   const [weight, setWeight] = useState(0);
@@ -30,6 +44,9 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { w
   const [restLeft, setRestLeft] = useState<number | null>(null);
   const [wNotes, setWNotes] = useState(notes);
   const [pending, start] = useTransition();
+
+  const panelRef = useRef<HTMLElement>(null);
+  const scrollToPanel = () => panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   function select(p: PlanItem | undefined, name?: string) {
     setExercise(p?.name ?? name ?? "");
@@ -88,11 +105,11 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { w
       )}
 
       {/* Saisie rapide d'une série — pensée pour le pouce */}
-      <section className="card sticky top-2 z-20 space-y-3 shadow-2xl shadow-black/40">
+      <section ref={panelRef} className="card scroll-mt-3 space-y-3 border-accent/40">
         <div className="flex items-center gap-2">
           <input list="exercises" className="input py-2 font-semibold" value={exercise} onChange={(e) => setExercise(e.target.value)} placeholder="Exercice" />
           <datalist id="exercises">
-            {exerciseNames.map((n) => (
+            {allNames.map((n) => (
               <option key={n} value={n} />
             ))}
           </datalist>
@@ -127,11 +144,30 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { w
 
       {plan.length === 0 && <p className="text-center text-sm text-muted">Séance libre : choisis un exercice ci-dessus et valide ta première série.</p>}
 
-      {plan.map((p) => {
+      {plan.map((p, idx) => {
         const active = p.name === current?.name;
         return (
           <section key={p.exerciseId} className={`card space-y-2 ${active ? "border-accent/60" : ""}`}>
-            <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => select(p)}>
+            <div className="flex items-center gap-1">
+              <button className="btn-icon h-8 w-8" aria-label="Monter" disabled={idx === 0} onClick={() => move(p.exerciseId, "up")}>
+                <ArrowUp size={14} />
+              </button>
+              <button className="btn-icon h-8 w-8" aria-label="Descendre" disabled={idx === plan.length - 1} onClick={() => move(p.exerciseId, "down")}>
+                <ArrowDown size={14} />
+              </button>
+              {idx < plan.length - 1 && p.done.length < p.targetSets && (
+                <button className="chip py-1 text-[11px]" onClick={() => move(p.exerciseId, "end")} title="Machine prise ? À faire plus tard">
+                  <ChevronsDown size={12} /> Plus tard
+                </button>
+              )}
+              <span className="flex-1" />
+              {p.done.length === 0 && (
+                <button className="btn-icon h-8 w-8 text-muted" aria-label="Retirer de la séance" onClick={() => hideExerciseInWorkout(workoutId, p.exerciseId)}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <button className="flex w-full items-start justify-between gap-2 text-left" onClick={() => (select(p), scrollToPanel())}>
               <div className="min-w-0">
                 <h3 className="truncate font-semibold">{p.name}</h3>
                 <p className="text-xs text-muted">
@@ -168,6 +204,32 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { w
         );
       })}
 
+      {picker ? (
+        <ExercisePicker
+          exclude={plan.map((p) => p.name)}
+          onClose={() => setPicker(false)}
+          onPick={async (name) => {
+            await addExerciseToWorkout(workoutId, name, order);
+            setPicker(false);
+            setExercise(name);
+            scrollToPanel();
+          }}
+        />
+      ) : (
+        <button className="btn-ghost w-full" onClick={() => setPicker(true)}>
+          <Plus size={16} /> Ajouter un exercice
+        </button>
+      )}
+      {hasTemplate && plan.length > 1 && (
+        <button
+          className={`w-full text-xs ${savedTpl ? "text-ok" : "text-accent"}`}
+          onClick={async () => setSavedTpl(await saveOrderToTemplate(workoutId, order))}
+        >
+          <Save size={12} className="mr-1 inline" />
+          {savedTpl ? "Ordre enregistré dans ta séance type" : "Garder cet ordre et ces exercices pour la prochaine fois"}
+        </button>
+      )}
+
       <section className="card space-y-2">
         <p className="text-sm font-semibold">Notes de séance</p>
         <textarea className="input min-h-20" value={wNotes} onChange={(e) => setWNotes(e.target.value)} placeholder="Forme du jour, sommeil, douleurs…" />
@@ -179,7 +241,15 @@ export default function SetLogger({ workoutId, plan, exerciseNames, notes }: { w
   );
 }
 
+/** Champ numérique avec le clavier normal (texte) : accepte « 62,5 » comme « 62.5 ». */
 function Stepper({ label, value, onChange, step, decimals }: { label: string; value: number; onChange: (v: number) => void; step: number; decimals?: boolean }) {
+  const [text, setText] = useState(String(value).replace(".", ","));
+  useEffect(() => {
+    // Valeur changée par les boutons ou la suggestion : on met à jour le texte (sauf saisie en cours équivalente).
+    const parsed = parseFloat(text.replace(",", "."));
+    if (parsed !== value) setText(String(value).replace(".", ","));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   return (
     <div>
       <span className="label">{label}</span>
@@ -188,18 +258,75 @@ function Stepper({ label, value, onChange, step, decimals }: { label: string; va
           <Minus size={16} />
         </button>
         <input
-          type="number"
-          inputMode={decimals ? "decimal" : "numeric"}
-          step={decimals ? "0.5" : "1"}
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          autoCorrect="off"
           className="input h-11 px-1 text-center text-lg font-bold tabular-nums"
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value) || 0)}
+          value={text}
+          onChange={(e) => {
+            const t = e.target.value.replace(/[^0-9.,]/g, "");
+            setText(t);
+            const v = parseFloat(t.replace(",", "."));
+            onChange(Number.isFinite(v) ? (decimals ? v : Math.round(v)) : 0);
+          }}
         />
         <button className="btn-icon h-11 w-11 shrink-0" onClick={() => onChange(+(value + step).toFixed(2))} aria-label="Plus">
           <Plus size={16} />
         </button>
       </div>
     </div>
+  );
+}
+
+/** Choix d'un exercice dans la bibliothèque (recherche + groupes musculaires) ou saisie libre. */
+function ExercisePicker({ exclude, onPick, onClose }: { exclude: string[]; onPick: (name: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  const list = EXERCISES.filter((e) => !exclude.includes(e.name))
+    .filter((e) => !group || e.group === group)
+    .filter((e) => words.every((w) => norm(`${e.name} ${e.group} ${e.equipment}`).includes(w)))
+    .slice(0, 60);
+  return (
+    <section className="card space-y-2 border-accent/50">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold">Ajouter un exercice</p>
+        <button className="btn-icon h-8 w-8" onClick={onClose} aria-label="Fermer">
+          <X size={14} />
+        </button>
+      </div>
+      <div className="relative">
+        <Search size={14} className="absolute left-3 top-3.5 text-muted" />
+        <input className="input pl-8" placeholder="Rechercher (développé, poulie, fessiers…)" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="flex gap-1 overflow-x-auto pb-1">
+        {GROUPS.map((g) => (
+          <button key={g} onClick={() => setGroup(group === g ? null : g)} className={`chip shrink-0 ${group === g ? "border-accent text-accent" : ""}`}>
+            {g}
+          </button>
+        ))}
+      </div>
+      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+        {list.map((e) => (
+          <li key={e.name}>
+            <button className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-sm active:bg-surface-2" onClick={() => onPick(e.name)}>
+              <span>{e.name}</span>
+              <span className="shrink-0 text-[10px] text-muted">
+                {e.group} · {e.equipment}
+              </span>
+            </button>
+          </li>
+        ))}
+        {list.length === 0 && <li className="p-3 text-xs text-muted">Aucun exercice trouvé.</li>}
+      </ul>
+      {q.trim() && (
+        <button className="btn-ghost w-full py-2 text-xs" onClick={() => onPick(q.trim())}>
+          <Plus size={14} /> Ajouter « {q.trim()} » (exercice perso)
+        </button>
+      )}
+    </section>
   );
 }
 
