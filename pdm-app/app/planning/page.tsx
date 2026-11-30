@@ -192,6 +192,11 @@ function DayView({ day, today, templates, events, checks }: { day: string; today
                       ))}
                   {e.type === "muscu" && day >= today && !findCheck(checks, e) && <SessionSwitcher event={e} day={day} />}
                   {isCheckable(e) && day <= today && <SessionCheckButtons event={e} date={day} check={findCheck(checks, e)} small />}
+                  {e.type === "revision" && day >= today && (
+                    <Link href={`/revisions/?subject=${encodeURIComponent(e.title.replace(/^Révisions\s*:\s*/, ""))}`} className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-ink">
+                      ▶ Réviser (minuteur)
+                    </Link>
+                  )}
                   <div className="mt-1.5 flex items-center gap-4">
                     {e.type === "muscu" && day === today && !findCheck(checks, e) && (
                       <StartWorkout templateId={e.templateId} name={e.template?.name ?? e.title} className="text-xs font-semibold text-accent">

@@ -5,7 +5,7 @@ import type { NewRow, TableName, Tables } from "./types";
 // Base IndexedDB minimale : toutes les données restent dans le navigateur de l'utilisateur.
 
 const DB_NAME = "pdm-tracker";
-const DB_VERSION = 5; // v2 : courses et rappels ; v3 : sommeil ; v4 : eau ; v5 : séances faites / pas faites
+const DB_VERSION = 6; // v6 : photos de progression, révisions ; v2 : courses et rappels ; v3 : sommeil ; v4 : eau ; v5 : séances faites / pas faites
 export const TABLES: TableName[] = [
   "profile",
   "weightLogs",
@@ -24,6 +24,8 @@ export const TABLES: TableName[] = [
   "sleep",
   "water",
   "checks",
+  "photos",
+  "study",
 ];
 
 let dbPromise: Promise<IDBDatabase> | null = null;

@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Bus, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
+import { BookOpen, Bot, Bus, TrendingUp, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
 import { BusCard } from "@/components/Bus";
 import SpotifyCard from "@/components/Spotify";
+import StudyCard from "@/components/StudyCard";
+import WeeklyCards from "@/components/WeeklyCards";
 import SleepCard from "@/components/SleepCard";
 import NapCard from "@/components/NapCard";
 import RecapCard from "@/components/RecapCard";
@@ -78,6 +80,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
     <>
       <LiveBanner day={today} today={todayEvents.map(lite)} tomorrow={tomorrowEvents.map(lite)} />
       <BusCard events={todayEvents} day={today} />
+      <StudyCard events={todayEvents} />
       <SpotifyCard invite />
 
       {nextExam && examIn !== null && examIn <= 21 && (
@@ -115,6 +118,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
       </Link>
 
       <RecapCard />
+      <WeeklyCards />
       <WaterCard compact />
       <SleepCard />
       <NapCard compact />
@@ -177,11 +181,13 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         </span>
         <ChevronRight size={18} className="text-muted" />
       </Link>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <QuickAction href="/nutrition/scan/" icon={<Camera size={22} />} label="Scanner un repas" />
         <QuickAction href="/sport/?tab=cardio" icon={<Plus size={22} />} label="Cardio / foot" />
         <QuickAction href="/frigo/?tab=budget#depense" icon={<Receipt size={22} />} label="Ticket de courses" />
         <QuickAction href="/bus/" icon={<Bus size={22} />} label="Bus 34 en direct" />
+        <QuickAction href="/progres/" icon={<TrendingUp size={22} />} label="Progrès" />
+        <QuickAction href="/revisions/" icon={<BookOpen size={22} />} label="Révisions" />
       </div>
 
       {recentPRs.length > 0 && (
