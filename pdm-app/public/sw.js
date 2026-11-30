@@ -1,5 +1,5 @@
 // Service worker de PDM Tracker (scope : /Claude-CAUDE/pdm-app/). Changer VERSION à chaque déploiement si besoin.
-const VERSION = "v6";
+const VERSION = "v7";
 const CACHE = "pdm-" + VERSION;
 const BASE = new URL(self.registration.scope).pathname; // "/Claude-CAUDE/pdm-app/"
 const SHELL = ["", "nutrition/", "nutrition/scan/", "profil/", "frigo/", "sport/", "sport/seance/", "sport/exercice/", "planning/", "todo/", "coach/", "bilan/", "bus/", "manifest.webmanifest", "icons/icon-192.png"].map((p) => BASE + p);

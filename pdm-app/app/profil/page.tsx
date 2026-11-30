@@ -5,6 +5,7 @@ import { Download, RotateCcw, TrendingUp, Upload } from "lucide-react";
 import { Loading, PageHeader } from "@/components/ui";
 import ProfileForm from "@/components/ProfileForm";
 import AiKeyCard from "@/components/AiKeyCard";
+import { SpotifySettings } from "@/components/Spotify";
 import { getProfile } from "@/lib/data";
 import { all } from "@/lib/idb";
 import { daysBetween, formatDayShort } from "@/lib/dates";
@@ -30,6 +31,7 @@ export default function ProfilPage() {
           {/* key : réinitialise le formulaire après un import ou une remise à zéro */}
           <ProfileForm key={JSON.stringify(data.profile)} profile={data.profile} />
           <AiKeyCard />
+          <SpotifySettings />
           <DataCard />
         </>
       )}
