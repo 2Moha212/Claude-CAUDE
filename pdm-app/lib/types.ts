@@ -176,6 +176,17 @@ export interface WaterLog {
   ml: number;
 }
 
+export interface SessionCheck {
+  id: number;
+  date: string; // jour de la séance
+  eventId: number; // créneau du planning
+  title: string;
+  type: string; // muscu | foot | autre
+  status: "fait" | "pas_fait";
+  reason: string | null;
+  activityId: number | null; // activité cardio/foot ajoutée automatiquement
+}
+
 export interface Tables {
   profile: Profile;
   weightLogs: WeightLog;
@@ -193,6 +204,7 @@ export interface Tables {
   todos: Todo;
   sleep: SleepLog;
   water: WaterLog;
+  checks: SessionCheck;
 }
 
 export type TableName = keyof Tables;

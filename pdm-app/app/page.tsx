@@ -7,6 +7,8 @@ import SleepCard from "@/components/SleepCard";
 import NapCard from "@/components/NapCard";
 import RecapCard from "@/components/RecapCard";
 import WaterCard from "@/components/WaterCard";
+import SessionCheckButtons, { findCheck } from "@/components/SessionCheckButtons";
+import { checksFor, isCheckable } from "@/lib/checks";
 import StartWorkout from "@/components/StartWorkout";
 import { Loading, MacroPills, PageHeader, Ring } from "@/components/ui";
 import { getBudget, getDaySummary, getEventsForDay, type EventWithTemplate } from "@/lib/data";
@@ -37,7 +39,8 @@ async function load() {
   const nextExam = (await all("events"))
     .filter((e) => e.type === "examen" && e.date && e.date >= today)
     .sort((a, b) => (a.date! + a.startTime).localeCompare(b.date! + b.startTime))[0];
-  return { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam };
+  const checks = await checksFor(today);
+  return { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam, checks };
 }
 
 const lite = (e: EventWithTemplate) => ({ id: e.id, title: e.title, type: e.type, startTime: e.startTime, endTime: e.endTime, location: e.location });
@@ -62,10 +65,10 @@ export default function Home() {
 }
 
 function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
-  const { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam } = data;
+  const { today, summary, budget, todayEvents, tomorrowEvents, todayWorkouts, recentPRs, nextExam, checks } = data;
   const examIn = nextExam?.date ? daysBetween(today, nextExam.date) : null;
   const { targets, eaten, left, burned, profile } = summary;
-  const sessions = todayEvents.filter((e) => e.type === "muscu" || e.type === "foot");
+  const sessions = todayEvents.filter((e) => isCheckable(e));
   const b = budget.status;
 
   return (
@@ -126,7 +129,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
                   <li key={s.id} className="text-sm">
                     <p className="font-semibold leading-tight">{s.title}</p>
                     <p className="text-xs text-muted">{s.startTime}</p>
-                    {s.type === "muscu" &&
+                    {s.type === "muscu" && !findCheck(checks, s) &&
                       (done ? (
                         <Link href={`/sport/seance/?id=${done.id}`} className="mt-1 inline-block text-xs text-accent">
                           En cours · {done.setCount} séries →
@@ -136,6 +139,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
                           Démarrer →
                         </StartWorkout>
                       ))}
+                    <SessionCheckButtons event={s} date={today} check={findCheck(checks, s)} small />
                   </li>
                 );
               })}

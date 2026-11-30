@@ -9,9 +9,12 @@ import EventForm from "@/components/EventForm";
 import StartWorkout from "@/components/StartWorkout";
 import TimetableCard, { PlanTools } from "@/components/TimetableCard";
 import EventIcon from "@/components/EventIcon";
+import SessionCheckButtons, { findCheck } from "@/components/SessionCheckButtons";
+import { checksFor, isCheckable } from "@/lib/checks";
 import { all } from "@/lib/idb";
 import { useData } from "@/lib/useData";
 import { getEventsForDay, type EventWithTemplate } from "@/lib/data";
+import type { SessionCheck } from "@/lib/types";
 import { addDays, DAY_SHORT, formatDayLong, isValidDay, isoDayOfWeek, nowTime, parseDay, startOfWeek, timeToMinutes, toDayString } from "@/lib/dates";
 import { eventStyle, EVENT_TYPES, overlaps } from "@/lib/events";
 import { deleteEvent } from "@/lib/actions/planning";
@@ -33,8 +36,8 @@ function Planning() {
     const day = isValidDay(dayParam) ? dayParam : today;
     const monday = startOfWeek(day);
     const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
-    const [templates, events] = await Promise.all([all("templates"), Promise.all(week.map((d) => getEventsForDay(d)))]);
-    return { today, day, monday, week, templates: templates.map((t) => ({ id: t.id, name: t.name })), events };
+    const [templates, events, checks] = await Promise.all([all("templates"), Promise.all(week.map((d) => getEventsForDay(d))), checksFor(day)]);
+    return { today, day, monday, week, templates: templates.map((t) => ({ id: t.id, name: t.name })), events, checks };
   }, [dayParam]);
 
   if (!data)
@@ -44,7 +47,7 @@ function Planning() {
         <Loading />
       </>
     );
-  const { today, day, monday, week, templates, events } = data;
+  const { today, day, monday, week, templates, events, checks } = data;
   const href = (d: string, v = view) => `/planning/?day=${d}&view=${v}`;
 
   return (
@@ -90,7 +93,7 @@ function Planning() {
       <TimetableCard />
 
       {view === "jour" ? (
-        <DayView day={day} today={today} templates={templates} events={events[week.indexOf(day)] ?? []} />
+        <DayView day={day} today={today} templates={templates} events={events[week.indexOf(day)] ?? []} checks={checks} />
       ) : (
         <WeekView week={week} today={today} all={events} />
       )}
@@ -110,7 +113,7 @@ function Planning() {
   );
 }
 
-function DayView({ day, today, templates, events }: { day: string; today: string; templates: { id: number; name: string }[]; events: EventWithTemplate[] }) {
+function DayView({ day, today, templates, events, checks }: { day: string; today: string; templates: { id: number; name: string }[]; events: EventWithTemplate[]; checks: SessionCheck[] }) {
   const now = nowTime();
   const nowIdx = day === today ? events.findIndex((e) => e.endTime > now) : -1;
 
@@ -182,8 +185,9 @@ function DayView({ day, today, templates, events }: { day: string; today: string
                           ⚠ En même temps que {o.type === "examen" ? "l'examen" : "le cours"} « {o.title} » ({o.startTime}–{o.endTime}) : décale ta séance.
                         </p>
                       ))}
+                  {isCheckable(e) && day <= today && <SessionCheckButtons event={e} date={day} check={findCheck(checks, e)} small />}
                   <div className="mt-1.5 flex items-center gap-4">
-                    {e.type === "muscu" && day === today && (
+                    {e.type === "muscu" && day === today && !findCheck(checks, e) && (
                       <StartWorkout templateId={e.templateId} name={e.template?.name ?? e.title} className="text-xs font-semibold text-accent">
                         Démarrer la séance →
                       </StartWorkout>
