@@ -80,7 +80,7 @@ Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans 
 ## Règles métier
 
 - **Objectif kcal** = Mifflin-St Jeor × activité + surplus (+ kcal du cardio si `addExerciseCalories`). P = g/kg, L = g/kg, G = reste.
-- **Kcal sport** = (MET − 1) × poids × heures ; course avec distance ≈ 1 kcal/kg/km.
+- **Kcal sport** = (MET − 1) × poids × heures ; course avec distance ≈ 1 kcal/kg/km ; marche inclinée : formule ACSM (VO2 = 0,1·v + 1,8·v·pente + 3,5, v en m/min) avec les réglages pente / vitesse (`inclineWalkKcal`).
 - **Record (PR)** : 1RM estimé (Epley) ou reps au poids du corps supérieur à tout l'historique, ou charge jamais soulevée.
 - **Surcharge progressive** : double progression (reps jusqu'au haut de fourchette, puis +2,5 kg si ≥ 40 kg, sinon +1 kg).
 - **Budget** : alerte si dépensé > rythme attendu × 1,15 ou > budget.
@@ -146,3 +146,7 @@ Boutons « ✅ Fait / ❌ Pas fait » sur les créneaux sportifs (`isMovableSpor
 ## Changer la séance d'un jour (`SessionSwitcher`, `switchSession`)
 
 Bouton « Changer » sur les séances de muscu (accueil, Planning) : autre séance type, séance libre, ou nouvelle séance type (`createTemplate`, vide ; ses exercices se gardent avec « Garder cet ordre… »). Ne touche que ce jour-là : créneau daté → modifié (une copie du planning automatique passe en `source: "override"`, protégée du recalcul) ; créneau récurrent → `skipDates` + copie datée `override`. `generatePlan` ignore les créneaux récurrents dont `skipDates` contient le jour et compte les `override` comme occupés.
+
+## Marche inclinée (`lib/walk.ts`, Sport → Cardio & Foot)
+
+Réglages `profile.walkIncline / walkSpeedKmh / walkMin` (défaut 12 %, 4 km/h, 20 min ; `migrateWalkDefaults` à l'ouverture). `applyWalkSettings` renomme les créneaux « Marche inclinée … » (titre avec pente et vitesse) et ajuste leur fin ; si la durée change et qu'un planning automatique existe, `generatePlan()` est relancé (trajets recalés). Utilisés pour les kcal des marches ajoutées à la main (champs pente / vitesse pré-remplis) et des marches cochées « Fait ».

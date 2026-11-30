@@ -23,6 +23,10 @@ export interface Profile {
   alarmWeek?: string | null; // heure de l'alarme du lundi au vendredi (HH:MM)
   alarmWeekend?: string | null; // samedi et dimanche
   waterGoalMl?: number | null; // objectif d'eau perso (sinon calculé)
+  // Marche inclinée (réglages par défaut : 12 %, 4 km/h, 20 min)
+  walkIncline?: number | null;
+  walkSpeedKmh?: number | null;
+  walkMin?: number | null;
 }
 
 export interface WeightLog {

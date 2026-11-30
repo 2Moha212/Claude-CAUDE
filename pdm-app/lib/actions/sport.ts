@@ -86,8 +86,9 @@ export async function addActivity(fd: FormData) {
     intensity,
     durationMin,
     distanceKm,
-    notes: String(fd.get("notes") || "").trim() || null,
-    kcal: estimateKcal(type, intensity, durationMin, profile.weightKg, distanceKm),
+    notes:
+      [type === "marche_inclinee" ? `${n(fd.get("incline"), 12)} % · ${n(fd.get("speed"), 4)} km/h` : null, String(fd.get("notes") || "").trim() || null].filter(Boolean).join(" · ") || null,
+    kcal: estimateKcal(type, intensity, durationMin, profile.weightKg, distanceKm, type === "marche_inclinee" ? { incline: n(fd.get("incline"), 12), speed: n(fd.get("speed"), 4) } : undefined),
   });
   notify();
 }

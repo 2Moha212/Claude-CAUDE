@@ -16,6 +16,8 @@ export function ensureReady(): Promise<void> {
     readyPromise = (async () => {
       const profiles = await all("profile");
       if (profiles.length === 0) await seedDemo();
+      // Réglages de marche inclinée (12 %, 4 km/h, 20 min) pour les installations existantes.
+      await (await import("./walk")).migrateWalkDefaults().catch(() => null);
       // Demande au navigateur de ne pas effacer les données en cas de manque d'espace.
       navigator.storage?.persist?.().catch(() => null);
     })();
