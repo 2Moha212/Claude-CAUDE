@@ -15,7 +15,7 @@ const QUALITY = ["😫", "😕", "😐", "🙂", "😴"];
 export default function SleepCard() {
   const data = useData(async () => {
     const [profile, logs] = await Promise.all([getProfile(), all("sleep")]);
-    const sorted = logs.sort((a, b) => b.date.localeCompare(a.date));
+    const sorted = logs.filter((l) => l.kind !== "sieste").sort((a, b) => b.date.localeCompare(a.date));
     return { profile, last: sorted[0] ?? null, advice: await adviceForTomorrow(profile), started: sleepStartedAt(), pending: pendingEstimate() };
   }, []);
   const [busy, setBusy] = useState(false);

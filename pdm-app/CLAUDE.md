@@ -70,7 +70,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `activities` | cardio & foot | type, durationMin, intensity, distanceKm, kcal |
 | `shopping` | liste de courses | name, quantity (texte), foodKey, done |
 | `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
-| `sleep` | nuits | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel) |
+| `sleep` | nuits et siestes | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel), kind (`sieste`, absent = nuit) |
 | `water` | eau | date, time, ml |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
@@ -122,3 +122,7 @@ Conversation libre (« riz à midi, pâtes ou riz ce soir ? »). À chaque quest
 ## Eau (`lib/water.ts`, `components/WaterCard.tsx`)
 
 Objectif = `profile.waterGoalMl` sinon 35 ml/kg + 500 ml par heure de sport (75 min par défaut), arrondi à 50 ml. Ajout rapide verre 250 / bouteille 500 / gourde 750 / quantité libre, annuler le dernier, rythme attendu (réparti de 7 h à 22 h → alerte « en retard »), historique 7 jours. Carte complète dans Nutrition, version compacte (+250 ml) sur l'accueil. `addFoodEntries` redirige les entrées « Eau » (0 kcal, ex. depuis le chat) vers le suivi de l'eau. Base IndexedDB v4.
+
+### Siestes (`NapCard`, `lib/sleep.ts`)
+
+Entrées `sleep` avec `kind: "sieste"` (5 min à 4 h, s'ajoutent sans remplacer la nuit ; exclues des stats de nuit et de l'estimation automatique). Démarrage 20 / 30 / 90 min (`pdm-nap-started`), compte à rebours, vibration + notification à la fin si l'app est ouverte, « Je me lève » (durée plafonnée à prévu + 30 min). `napSlotToday()` : premier créneau libre de 30 min entre 12:30 et 16:30 d'après le planning. Carte sur l'accueil (11 h–18 h) et dans Sport → Sommeil.
