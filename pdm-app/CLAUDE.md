@@ -150,3 +150,9 @@ Bouton « Changer » sur les séances de muscu (accueil, Planning) : autre séan
 ## Marche inclinée (`lib/walk.ts`, Sport → Cardio & Foot)
 
 Réglages `profile.walkIncline / walkSpeedKmh / walkMin` (défaut 12 %, 4 km/h, 20 min ; `migrateWalkDefaults` à l'ouverture). `applyWalkSettings` renomme les créneaux « Marche inclinée … » (titre avec pente et vitesse) et ajuste leur fin ; si la durée change et qu'un planning automatique existe, `generatePlan()` est relancé (trajets recalés). Utilisés pour les kcal des marches ajoutées à la main (champs pente / vitesse pré-remplis) et des marches cochées « Fait ».
+
+## Bus TBM en direct (`lib/bus.ts`, `components/Bus.tsx`, `app/bus/`)
+
+Flux SIRI-Lite open data de Bordeaux Métropole (`bdx.mecatran.com/utw/ws/siri/2.0/bordeaux`, clé publique `opendata-bordeaux-metropole-flux-gtfs-rt`, CORS ouvert) appelé depuis le navigateur. `stop-monitoring.json?MonitoringRef=` à l'arrêt de départ (sens filtré par `DirectionRef`) et à l'arrêt d'arrivée ; la même course (`DatedVehicleJourneyRef`) donne l'heure d'arrivée. Retard = Expected − Aimed ; sans Expected → « théorique ». Le temps réel ne couvre qu'environ 2 h.
+- Par défaut ligne 34 : aller Village 4 (`BP:590`, sens 1) → Ecole de Management (`BP:841`) ; retour Ecole de Management (`BP:475`, sens 0) → Village 4 (`BP:1591`). Réglables : `profile.busOut / busBack` (arrêts de la ligne via `stoppoints-discovery`, liste en cache localStorage ; le quai du bon sens est choisi en testant le temps réel), `busWalkMin` (marche jusqu'à l'arrêt, 5 min).
+- Page `/bus/` (rafraîchie toutes les 30 s) ; `BusCard` sur l'accueil quand un « Trajet → école / maison » commence dans ≤ 2 h ; `BusHint` sur ces trajets dans le Planning : aller = dernier bus arrivant ≥ 5 min avant la fin du créneau trajet (+ heure de départ de chez soi), retour = premier bus après le début du trajet.

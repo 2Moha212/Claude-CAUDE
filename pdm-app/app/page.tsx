@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
+import { Bot, Bus, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
+import { BusCard } from "@/components/Bus";
 import SleepCard from "@/components/SleepCard";
 import NapCard from "@/components/NapCard";
 import RecapCard from "@/components/RecapCard";
@@ -75,6 +76,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
   return (
     <>
       <LiveBanner day={today} today={todayEvents.map(lite)} tomorrow={tomorrowEvents.map(lite)} />
+      <BusCard events={todayEvents} day={today} />
 
       {nextExam && examIn !== null && examIn <= 21 && (
         <Link href={`/planning/?day=${nextExam.date}&view=jour`} className="card mt-3 flex items-center gap-3 border-danger/40 py-3">
@@ -173,10 +175,11 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         </span>
         <ChevronRight size={18} className="text-muted" />
       </Link>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <QuickAction href="/nutrition/scan/" icon={<Camera size={22} />} label="Scanner un repas" />
         <QuickAction href="/sport/?tab=cardio" icon={<Plus size={22} />} label="Cardio / foot" />
         <QuickAction href="/frigo/?tab=budget#depense" icon={<Receipt size={22} />} label="Ticket de courses" />
+        <QuickAction href="/bus/" icon={<Bus size={22} />} label="Bus 34 en direct" />
       </div>
 
       {recentPRs.length > 0 && (
