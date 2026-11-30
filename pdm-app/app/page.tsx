@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bot, Bus, Camera, ChevronRight, Dumbbell, Flame, GraduationCap, PiggyBank, Plus, Receipt, Trophy, UserRound } from "lucide-react";
 import LiveBanner from "@/components/LiveBanner";
 import { BusCard } from "@/components/Bus";
+import SpotifyCard from "@/components/Spotify";
 import SleepCard from "@/components/SleepCard";
 import NapCard from "@/components/NapCard";
 import RecapCard from "@/components/RecapCard";
@@ -112,6 +113,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         <ChevronRight size={18} className="text-muted" />
       </Link>
 
+      <SpotifyCard invite />
       <RecapCard />
       <WaterCard compact />
       <SleepCard />

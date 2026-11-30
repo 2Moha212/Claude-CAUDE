@@ -1,5 +1,6 @@
 "use client";
 
+import SpotifyCard from "@/components/Spotify";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -105,6 +106,7 @@ function Workout() {
           <Trash2 size={16} />
         </button>
       </header>
+      <SpotifyCard />
       <SetLogger key={workout.id} workoutId={workout.id} plan={plan} exerciseNames={exerciseNames} notes={workout.notes ?? ""} hasTemplate={hasTemplate} />
     </>
   );
