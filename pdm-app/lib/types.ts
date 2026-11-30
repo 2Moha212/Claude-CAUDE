@@ -22,6 +22,7 @@ export interface Profile {
   sleepTargetH?: number; // objectif d'heures de sommeil (défaut 8)
   alarmWeek?: string | null; // heure de l'alarme du lundi au vendredi (HH:MM)
   alarmWeekend?: string | null; // samedi et dimanche
+  waterGoalMl?: number | null; // objectif d'eau perso (sinon calculé)
 }
 
 export interface WeightLog {
@@ -167,6 +168,13 @@ export interface SleepLog {
   note: string | null;
 }
 
+export interface WaterLog {
+  id: number;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:MM
+  ml: number;
+}
+
 export interface Tables {
   profile: Profile;
   weightLogs: WeightLog;
@@ -183,6 +191,7 @@ export interface Tables {
   shopping: ShoppingItem;
   todos: Todo;
   sleep: SleepLog;
+  water: WaterLog;
 }
 
 export type TableName = keyof Tables;

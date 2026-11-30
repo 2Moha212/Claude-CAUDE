@@ -71,6 +71,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `shopping` | liste de courses | name, quantity (texte), foodKey, done |
 | `todos` | rappels / choses à faire | title, date, time, remindMin, notes, done, eventId (créneau « rdv » associé), notifiedAt |
 | `sleep` | nuits | date (jour du réveil), bedAt / wakeAt (`YYYY-MM-DDTHH:MM` local), quality 1-5, source (bouton / estimé / manuel) |
+| `water` | eau | date, time, ml |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
 Changer le schéma : incrémenter `DB_VERSION` dans `lib/idb.ts` et migrer dans `onupgradeneeded`.
@@ -117,3 +118,7 @@ iOS ne donne accès ni à l'écran verrouillé ni aux alarmes : le suivi combine
 ## Coach (`app/coach/`, `lib/coach.ts`)
 
 Conversation libre (« riz à midi, pâtes ou riz ce soir ? »). À chaque question, `buildContext()` assemble la journée (profil, objectifs, mangé / restant, repas notés, cardio et dernières séances, planning du jour et du lendemain, sommeil, poids, frigo, budget) et l'ajoute à la consigne système. `askCoach()` envoie les 12 derniers messages : Gemini (`geminiChat`, `systemInstruction` + `contents` user/model, texte libre) ou Claude (`claudeChat`). Historique en localStorage (`pdm-coach`, 30 messages). Accès : carte sur l'accueil et lien depuis le chat Nutrition.
+
+## Eau (`lib/water.ts`, `components/WaterCard.tsx`)
+
+Objectif = `profile.waterGoalMl` sinon 35 ml/kg + 500 ml par heure de sport (75 min par défaut), arrondi à 50 ml. Ajout rapide verre 250 / bouteille 500 / gourde 750 / quantité libre, annuler le dernier, rythme attendu (réparti de 7 h à 22 h → alerte « en retard »), historique 7 jours. Carte complète dans Nutrition, version compacte (+250 ml) sur l'accueil. `addFoodEntries` redirige les entrées « Eau » (0 kcal, ex. depuis le chat) vers le suivi de l'eau. Base IndexedDB v4.
