@@ -87,10 +87,17 @@ export default function SpotifyCard({ invite = false }: { invite?: boolean }) {
   if (connected === null) return null;
   if (!connected)
     return invite ? (
-      <Link href="/profil/#spotify" className="card mt-3 flex items-center gap-3 py-3 text-sm">
-        <Music2 size={18} style={{ color: GREEN }} />
-        <span className="flex-1">Affiche ta musique Spotify ici</span>
-        <span className="text-xs text-accent">Connecter →</span>
+      <Link href="/profil/#spotify" className="card mt-3 flex items-center gap-3 border-[#1DB954]/50 py-3" data-testid="spotify-invite">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg" style={{ background: GREEN }}>
+          <Music2 size={24} className="text-black" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Spotify · En écoute</span>
+          <span className="block text-xs text-muted">Connecte ton compte pour voir ta musique ici en direct</span>
+        </span>
+        <span className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold text-black" style={{ background: GREEN }}>
+          Connecter
+        </span>
       </Link>
     ) : null;
 

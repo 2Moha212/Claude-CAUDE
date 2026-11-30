@@ -78,6 +78,7 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
     <>
       <LiveBanner day={today} today={todayEvents.map(lite)} tomorrow={tomorrowEvents.map(lite)} />
       <BusCard events={todayEvents} day={today} />
+      <SpotifyCard invite />
 
       {nextExam && examIn !== null && examIn <= 21 && (
         <Link href={`/planning/?day=${nextExam.date}&view=jour`} className="card mt-3 flex items-center gap-3 border-danger/40 py-3">
@@ -113,7 +114,6 @@ function HomeContent({ data }: { data: Awaited<ReturnType<typeof load>> }) {
         <ChevronRight size={18} className="text-muted" />
       </Link>
 
-      <SpotifyCard invite />
       <RecapCard />
       <WaterCard compact />
       <SleepCard />
