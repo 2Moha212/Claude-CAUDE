@@ -152,3 +152,10 @@ export async function saveOrderToTemplate(workoutId: number, order: number[]) {
   notify();
   return true;
 }
+
+/** Corrige la charge / les reps d'une série déjà notée. */
+export async function updateSet(id: number, weightKg: number, reps: number) {
+  if (reps <= 0) return;
+  await update("sets", id, { weightKg, reps: Math.round(reps) });
+  notify();
+}
