@@ -14,10 +14,10 @@ const norm = (s: string) =>
     .replace(/[’']/g, " ");
 
 /** Meilleur aliment pour un morceau de phrase (mots en commun, priorité au nom le plus court et le plus précis). */
-function findFood(words: string[]): Food | undefined {
+function findFood(words: string[], mine: Food[] = []): Food | undefined {
   if (words.length === 0) return undefined;
   let best: { f: Food; score: number } | undefined;
-  for (const f of FOODS) {
+  for (const f of [...mine, ...FOODS]) {
     const fw = norm(`${f.name} ${f.key.replace(/_/g, " ")}`).split(/[^a-z0-9]+/).filter((w) => w.length > 1);
     let score = 0;
     for (const w of words) {
@@ -26,12 +26,14 @@ function findFood(words: string[]): Food | undefined {
     }
     if (score === 0) continue;
     score -= fw.length * 0.05; // nom court = plus générique
+    if (f.key.startsWith("my:")) score += 1.5; // aliments perso prioritaires (« thon à la tomate » ≠ thon nature)
     if (!best || score > best.score) best = { f, score };
   }
   return best?.f;
 }
 
-export function parseMealText(text: string): ChatAnalysis {
+/** `mine` : aliments perso mémorisés (prioritaires, portion habituelle par défaut). */
+export function parseMealText(text: string, mine: Food[] = []): ChatAnalysis {
   const chunks = norm(text)
     .split(/,|;|\n|\+|\bet\b|\bavec\b|\bpuis\b/)
     .map((c) => c.trim())
@@ -52,7 +54,7 @@ export function parseMealText(text: string): ChatAnalysis {
       .replace(m?.[0] ?? "", " ")
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 1 && !STOP.has(w) && !/^\d/.test(w) && !/^(scoops?|doses?|mesures?|cuilleres?|soupe|cafe|tranches?|pieces?|ml|cl|kg|gr?|grammes?|verres?|bols?|pots?|canettes?|bouteilles?)$/.test(w));
-    const food = findFood(words);
+    const food = findFood(words, mine);
     if (!food) {
       if (words.length) unknown.push(words.join(" "));
       continue;

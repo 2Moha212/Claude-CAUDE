@@ -49,6 +49,19 @@ export interface ProgressPhoto {
   weightKg: number | null;
 }
 
+/** Aliment perso mémorisé (saisie libre, étiquette…) : valeurs pour 100 g + portion habituelle. */
+export interface MyFood {
+  id: number;
+  name: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  portionG: number;
+  uses: number;
+  lastUsed: number;
+}
+
 /** Session de révision (Pomodoro). */
 export interface StudyLog {
   id: number;
@@ -240,6 +253,7 @@ export interface Tables {
   checks: SessionCheck;
   photos: ProgressPhoto;
   study: StudyLog;
+  myFoods: MyFood;
 }
 
 export type TableName = keyof Tables;

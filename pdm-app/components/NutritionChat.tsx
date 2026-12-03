@@ -7,6 +7,12 @@ import { activeProvider } from "@/lib/aiKey";
 import { addFoodEntries } from "@/lib/actions/nutrition";
 import { MEAL_TYPES, guessMealType } from "@/lib/nutrition";
 import type { ChatAnalysis, ChatContext } from "@/lib/mealPrompt";
+import { all } from "@/lib/idb";
+
+async function myFoodsForPrompt() {
+  const foods = (await all("myFoods").catch(() => [])).sort((a, b) => b.uses - a.uses).slice(0, 30);
+  return foods.map((f) => `- ${f.name} : ${f.kcal} kcal, P ${f.protein} g, G ${f.carbs} g, L ${f.fat} g pour 100 g ; portion ${f.portionG} g`);
+}
 import { MacroPills } from "./ui";
 
 interface ChatItem {
@@ -97,11 +103,11 @@ export default function NutritionChat({ date, context }: { date: string; context
       const photo = photoFile ? await compress(photoFile) : undefined;
       if (ai?.provider === "gemini") {
         const { chatMealGemini } = await import("@/lib/visionGemini");
-        result = await chatMealGemini(ai.key, msg, context, photo);
+        result = await chatMealGemini(ai.key, msg, { ...context, myFoods: await myFoodsForPrompt() }, photo);
         source = "Gemini";
       } else if (ai?.provider === "claude") {
         const { chatMealClaude } = await import("@/lib/vision");
-        result = await chatMealClaude(ai.key, msg, context, photo);
+        result = await chatMealClaude(ai.key, msg, { ...context, myFoods: await myFoodsForPrompt() }, photo);
         source = "Claude";
       } else if (photo) {
         warning = "Pour analyser une photo, active Gemini (gratuit) dans Profil → Analyse photo.";
@@ -111,8 +117,8 @@ export default function NutritionChat({ date, context }: { date: string; context
     }
     if (!result && msg) {
       // Pas d'IA (ou IA saturée) : lecture locale de la phrase avec la base d'aliments.
-      const { parseMealText } = await import("@/lib/localParse");
-      result = parseMealText(msg);
+      const [{ parseMealText }, { myFoodsAsFoods }] = await Promise.all([import("@/lib/localParse"), import("@/lib/myFoods")]);
+      result = parseMealText(msg, await myFoodsAsFoods());
       // Clé invalide : on garde le message (il faut agir) ; saturation / quota : message court.
       if (warning) warning = /Clé|Accès refusé/.test(warning) ? `⚠️ ${warning} En attendant, calcul local :` : `⚠️ ${source === "calcul local" && ai ? (ai.provider === "gemini" ? "Gemini" : "Claude") : "L'IA"} est indisponible pour le moment, calcul local :`;
     }

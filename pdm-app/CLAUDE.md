@@ -74,6 +74,7 @@ Convention : dates en chaînes locales `YYYY-MM-DD`, heures `HH:MM`. Toute écri
 | `water` | eau | date, time, ml |
 | `checks` | séances prévues faites / pas faites | date, eventId, title, type, status (fait / pas_fait), reason, activityId |
 | `photos` | photos de progression | date, pose (face / profil / dos), dataUrl (JPEG 900 px), weightKg |
+| `myFoods` | aliments perso mémorisés | name, kcal / protein / carbs / fat pour 100 g, portionG (portion habituelle), uses, lastUsed |
 | `study` | sessions de révision | date, subject (titre de l'examen), minutes, note, createdAt |
 | `events` | planning | title, type (cours/examen/muscu/foot/repas/autre), dayOfWeek (récurrent) **ou** date (ponctuel), startTime, endTime, location, templateId, source (`kedge-AAAA-MM` si importé) |
 
@@ -191,3 +192,7 @@ Barre fixe au-dessus du menu après chaque série : compte à rebours basé sur 
 ## Sauvegarde
 
 `exportData()` : JSON de toutes les tables (photos comprises) ; sur mobile feuille de partage (« Enregistrer dans Fichiers » / iCloud), sinon téléchargement ; date en `pdm-last-backup`. `RegisterSW` demande `navigator.storage.persist()`.
+
+## Mes aliments (`lib/myFoods.ts`, `ManualFoodForm`) — base IndexedDB v7
+
+Saisie libre dans « Ajout manuel » (valeurs pour la quantité ou pour 100 g comme l'étiquette) + case « Garder dans mes aliments » (cochée par défaut) → `rememberFood` (valeurs ramenées à 100 g, portion = quantité saisie ; même nom → mis à jour). Formulaire : chips « ⭐ Mes aliments » (tri par usages) et « Récemment » (aliments notés sur 30 jours, re-ajout en un geste avec la même quantité, et mémorisés au passage) ; dans la recherche, mes aliments passent en premier (⭐), 1 « portion » = portion habituelle, « oublier » pour supprimer. Chat : `parseMealText(text, myFoodsAsFoods())` les reconnaît en priorité (sans quantité → 1 portion) et le prompt IA les reçoit (`ChatContext.myFoods`).
