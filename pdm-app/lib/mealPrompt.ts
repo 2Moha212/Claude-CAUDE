@@ -40,6 +40,7 @@ export interface ChatContext {
   left: { kcal: number; protein: number; carbs: number; fat: number };
   targets: { kcal: number; protein: number; carbs: number; fat: number };
   eatenToday: string[];
+  myFoods?: string[]; // aliments perso de l'utilisateur, valeurs / 100 g et portion habituelle
 }
 
 export function chatPrompt(message: string, ctx: ChatContext) {
@@ -47,7 +48,7 @@ export function chatPrompt(message: string, ctx: ChatContext) {
 Contexte du jour (${ctx.today}) : objectif ${Math.round(ctx.targets.kcal)} kcal, P ${Math.round(ctx.targets.protein)} g, G ${Math.round(ctx.targets.carbs)} g, L ${Math.round(ctx.targets.fat)} g.
 Il reste ${Math.round(ctx.left.kcal)} kcal, P ${Math.round(ctx.left.protein)} g, G ${Math.round(ctx.left.carbs)} g, L ${Math.round(ctx.left.fat)} g.
 Déjà mangé aujourd'hui : ${ctx.eatenToday.length ? ctx.eatenToday.join(", ") : "rien"}.
-
+${ctx.myFoods?.length ? `Aliments perso de l'utilisateur (utilise EXACTEMENT ces valeurs et ce nom s'il en parle ; portion habituelle si pas de quantité) :\n${ctx.myFoods.join("\n")}\n` : ""}
 Message de l'utilisateur : « ${message} »
 
 Règles :
